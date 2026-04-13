@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Charts</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <h1>Testing Charts</h1>
+    <div><canvas id="testChart" width="400" height="200"></canvas></div>
+    
+    <script>
+        async function testCharts() {
+            console.log('Testing chart creation...');
+            
+            try {
+                const response = await fetch('http://localhost:8001/api/history');
+                const data = await response.json();
+                console.log('Data:', data);
+                
+                const canvas = document.getElementById('testChart');
+                new Chart(canvas.getContext('2d'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: Object.keys(data.room_types),
+                        datasets: [{
+                            data: Object.values(data.room_types),
+                            backgroundColor: ['red', 'blue']
+                        }]
+                    }
+                });
+                console.log('Chart created!');
+            } catch (e) {
+                console.error('Error:', e);
+            }
+        }
+        
+        testCharts();
+    </script>
+</body>
+</html>

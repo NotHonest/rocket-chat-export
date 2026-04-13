@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rocket.Chat Exports</title>
+  <style>
+    :root {
+      --bg-primary: #16181d;
+      --bg-secondary: #1e2129;
+      --bg-content: #1a1d21;
+      --bg-card: #2c2d30;
+      --bg-hover: rgba(255,255,255,0.05);
+      --bg-input: rgba(255,255,255,0.08);
+      --bg-active: rgba(93,134,255,0.18);
+      --border-main: #101217;
+      --border-subtle: rgba(255,255,255,0.05);
+      --border-input: rgba(255,255,255,0.15);
+      --border-card: #3f3f46;
+      --text-primary: #f8fbff;
+      --text-secondary: #ababad;
+      --text-muted: rgba(255,255,255,0.45);
+      --text-section: rgba(255,255,255,0.5);
+      --text-icon: #cbd2ff;
+      --accent: #8359ff;
+      --accent-hover: #9b7aff;
+      --highlight-bg: #8359ff;
+      --highlight-text: #ffffff;
+      --shadow-dropdown: rgba(0,0,0,0.4);
+      --scrollbar-thumb: #3f3f46;
+      --scrollbar-hover: #565856;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg-primary); color: var(--text-primary); }
+    .app-shell { display: flex; height: 100vh; }
+
+    /* Sidebar */
+    .sidebar { width: 320px; min-width: 320px; background: var(--bg-secondary); display: flex; flex-direction: column; border-right: 1px solid var(--border-main); transition: transform 0.3s, width 0.3s; z-index: 100; }
+    .workspace { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid var(--border-subtle); }
+    .workspace svg { max-width: 100%; height: auto; }
+    .workspace-actions { display: flex; gap: 6px; }
+    .icon-btn { width: 32px; height: 32px; border-radius: 6px; border: none; background: var(--bg-input); color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 16px; transition: background 0.2s; }
+    .icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .sidebar-search { padding: 12px 20px; }
+    .sidebar-search input { width: 100%; padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border-input); background: var(--bg-input); color: var(--text-primary); font-size: 14px; }
+    .sidebar-search input::placeholder { color: var(--text-muted); }
+    .sidebar-search input:focus { outline: none; border-color: var(--accent); }
+    .sidebar-controls { display: flex; align-items: center; padding: 4px 20px 8px; gap: 8px; }
+    .sidebar-section-title { font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-section); flex: 1; }
+    .sort-btn { background: none; border: 1px solid var(--border-input); color: var(--text-muted); font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; transition: all 0.2s; }
+    .sort-btn:hover, .sort-btn.active { color: var(--accent); border-color: var(--accent); }
+    .sidebar-list { flex: 1; overflow-y: auto; }
+    .sidebar-list::-webkit-scrollbar { width: 6px; }
+    .sidebar-list::-webkit-scrollbar-track { background: transparent; }
+    .sidebar-list::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+    .export-item { padding: 12px 20px; cursor: pointer; transition: background 0.2s; border-left: 3px solid transparent; display: flex; gap: 10px; align-items: center; position: relative; }
+    .export-item:hover { background: var(--bg-hover); }
+    .export-item.active { background: var(--bg-active); border-left-color: var(--accent); }
+    .item-icon { width: 26px; height: 26px; border-radius: 6px; background: var(--bg-input); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+    .item-icon-symbol { font-size: 14px; color: var(--text-icon); }
+    .item-avatar { width: 100%; height: 100%; border-radius: 6px; object-fit: cover; }
+    .item-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .item-title { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+    .item-subtitle { font-size: 12px; color: var(--text-secondary); }
+    .item-preview { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+    .partial-badge { font-size: 10px; color: #f59e0b; background: rgba(245,158,11,0.15); padding: 1px 6px; border-radius: 4px; margin-left: 6px; vertical-align: middle; font-weight: 500; }
+    .export-item.partial { border-left: 3px solid #f59e0b; }
+    .item-delete { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 4px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; display: none; align-items: center; justify-content: center; font-size: 14px; }
+    .export-item:hover .item-delete { display: flex; }
+    .item-delete:hover { background: #e53e3e; color: #fff; }
+
+    /* Content */
+    .content { flex: 1; background: var(--bg-content); display: flex; flex-direction: column; min-width: 0; }
+    .topbar { height: 64px; background: var(--bg-content); border-bottom: 1px solid var(--border-card); display:flex; align-items:center; gap:14px; padding: 0 28px; }
+    .channel-pill { width: 34px; height: 34px; border-radius: 8px; background: var(--border-card); color: var(--text-primary); display:flex; align-items:center; justify-content:center; font-weight:600; }
+    .channel-name { font-size: 18px; font-weight: 600; color: var(--text-primary); }
+    .channel-meta { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+    .topbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+    .topbar-search-input { width: 220px; padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border-input); background: var(--bg-input); color: var(--text-primary); font-size: 14px; }
+    .topbar-search-input::placeholder { color: var(--text-muted); }
+    .topbar-search-input:focus { outline: none; border-color: var(--accent); }
+    .search-results-dropdown { display: none; position: absolute; top: calc(100% + 4px); right: 0; width: 460px; max-height: 400px; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow-dropdown); z-index: 1000; padding: 8px; }
+    .search-results-dropdown.visible { display: block; }
+    .search-results-dropdown::-webkit-scrollbar { width: 8px; }
+    .search-results-dropdown::-webkit-scrollbar-track { background: transparent; }
+    .search-results-dropdown::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+    .search-result-item { padding: 10px 12px; background: var(--bg-content); border-radius: 6px; margin-bottom: 4px; cursor: pointer; transition: background 0.2s; }
+    .search-result-item:hover, .search-result-item.selected { background: var(--border-card); }
+    .search-result-snippet { font-size: 13px; color: var(--text-secondary); line-height: 1.4; max-height: 40px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .search-result-meta { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+    .search-result-count { font-size: 11px; background: var(--accent); color: #fff; padding: 1px 6px; border-radius: 10px; font-weight: 500; }
+    .search-highlight { background: var(--highlight-bg); color: var(--highlight-text); padding: 1px 3px; border-radius: 2px; }
+
+    .viewer-wrapper { position: relative; flex: 1; background: var(--bg-content); }
+    .viewer { width: 100%; height: 100%; border: none; background: var(--bg-content); }
+    .placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); font-size: 16px; }
+
+    /* ===== Home page ===== */
+    .home-view { display: none; width: 100%; height: 100%; background: var(--bg-content); flex-direction: column; overflow-y: auto; }
+    .home-view.visible { display: flex; }
+    .home-hero { padding: 48px 40px 24px; max-width: 800px; margin: 0 auto; width: 100%; }
+    .home-title { font-size: 28px; font-weight: 700; color: var(--text-primary); margin-bottom: 8px; }
+    .home-subtitle { font-size: 15px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 32px; }
+    .home-search-box { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 12px; padding: 20px; margin-bottom: 24px; }
+    .home-search-main { display: flex; gap: 10px; margin-bottom: 16px; }
+    .home-search-main input { flex: 1; padding: 12px 16px; border-radius: 8px; border: 1px solid var(--border-input); background: var(--bg-input); color: var(--text-primary); font-size: 15px; }
+    .home-search-main input::placeholder { color: var(--text-muted); }
+    .home-search-main input:focus { outline: none; border-color: var(--accent); }
+    .home-search-main button { padding: 12px 24px; border-radius: 8px; border: none; background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; transition: background 0.2s; white-space: nowrap; }
+    .home-search-main button:hover { background: var(--accent-hover); }
+    .home-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    .home-filter-group { display: flex; flex-direction: column; gap: 4px; position: relative; }
+    .home-filter-group label { font-size: 12px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+    .home-filter-group input { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-input); background: var(--bg-input); color: var(--text-primary); font-size: 13px; font-family: inherit; }
+    .home-filter-group input:focus { outline: none; border-color: var(--accent); }
+    .home-filter-group input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); cursor: pointer; }
+    .home-filter-group .home-regex-label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); cursor: pointer; padding: 8px 0; }
+    .home-filter-group .home-regex-label input { accent-color: var(--accent); }
+
+    /* User autocomplete dropdown */
+    .user-autocomplete { display: none; position: absolute; top: 100%; left: 0; width: 260px; max-height: 200px; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow-dropdown); z-index: 1100; padding: 4px; margin-top: 2px; }
+    .user-autocomplete.visible { display: block; }
+    .user-autocomplete::-webkit-scrollbar { width: 6px; }
+    .user-autocomplete::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+    .user-ac-item { padding: 8px 10px; cursor: pointer; border-radius: 6px; transition: background 0.15s; display: flex; flex-direction: column; gap: 1px; }
+    .user-ac-item:hover, .user-ac-item.selected { background: var(--bg-hover); }
+    .user-ac-name { font-size: 14px; color: var(--text-primary); font-weight: 500; }
+    .user-ac-username { font-size: 12px; color: var(--text-muted); }
+
+    /* Home search results */
+    .home-results { max-width: 800px; margin: 0 auto; width: 100%; padding: 0 40px 40px; }
+    .home-results-header { font-size: 16px; font-weight: 600; color: var(--text-primary); margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
+    .home-result-card { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 8px; padding: 16px; margin-bottom: 12px; cursor: pointer; transition: all 0.2s; }
+    .home-result-card:hover { border-color: var(--accent); }
+    .home-result-card-title { font-size: 16px; font-weight: 600; color: var(--text-primary); margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+    .home-result-card-snippet { font-size: 14px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 8px; }
+    .home-result-card-meta { font-size: 12px; color: var(--text-muted); }
+    .home-stats { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 32px; }
+    .home-stat { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 8px; padding: 16px 20px; flex: 1; min-width: 140px; }
+    .home-stat-value { font-size: 24px; font-weight: 700; color: var(--accent); }
+    .home-stat-label { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+    /* Mobile sidebar toggle */
+    .mobile-toggle { display: none; position: fixed; bottom: 20px; left: 20px; z-index: 200; width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: #fff; border: none; font-size: 22px; cursor: pointer; box-shadow: 0 4px 12px var(--shadow-dropdown); }
+    .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 90; }
+
+    /* Delete confirm modal */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 2000; align-items: center; justify-content: center; }
+    .modal-overlay.visible { display: flex; }
+    .modal-box { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 12px; padding: 24px; max-width: 400px; width: 90%; }
+    .modal-title { font-size: 18px; font-weight: 600; color: var(--text-primary); margin-bottom: 12px; }
+    .modal-text { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+    .modal-btn { padding: 8px 18px; border-radius: 6px; border: none; cursor: pointer; font-size: 14px; font-weight: 600; transition: background 0.2s; }
+    .modal-btn-cancel { background: var(--bg-input); color: var(--text-primary); }
+    .modal-btn-cancel:hover { background: var(--border-card); }
+    .modal-btn-danger { background: #e53e3e; color: #fff; }
+    .modal-btn-danger:hover { background: #c53030; }
+
+    /* Print/PDF */
+    @media print {
+      .sidebar, .topbar, .mobile-toggle, .sidebar-overlay { display: none !important; }
+      .content { width: 100%; }
+      .viewer-wrapper { position: static; }
+      .viewer { height: auto; min-height: 100vh; }
+    }
+
+    @media (max-width: 768px) {
+      .sidebar { position: fixed; left: 0; top: 0; height: 100%; transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-overlay.open { display: block; }
+      .mobile-toggle { display: flex; align-items: center; justify-content: center; }
+      .topbar-search-input { width: 140px; }
+      .topbar { padding: 0 14px; }
+      .home-hero { padding: 24px 16px 16px; }
+      .home-results { padding: 0 16px 24px; }
+      .home-filters { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+    <aside class="sidebar" id="sidebar">
+      <div class="workspace">
+        <span style="font-size:18px; font-weight:700; color:var(--text-primary);">RC Export</span>
+        <div class="workspace-actions"></div>
+      </div>
+      <div class="sidebar-search">
+        <input type="text" id="searchChats" placeholder="Search rooms">
+      </div>
+      <div class="sidebar-controls">
+        <span class="sidebar-section-title">Chats</span>
+        <button class="sort-btn active" data-sort="date" title="By export date">Date</button>
+        <button class="sort-btn" data-sort="messages" title="By message count">Msgs</button>
+        <button class="sort-btn" data-sort="alpha" title="Alphabetical">A-Z</button>
+      </div>
+      <div class="sidebar-list" id="exports">
+        <div class="export-item" data-home="true">
+          <div class="item-icon"><span class="item-icon-symbol" style="font-size:16px;">&#127968;</span></div>
+          <div class="item-text">
+            <div class="item-title">Главная</div>
+            <div class="item-subtitle">Глобальный поиск</div>
+          </div>
+        </div>
+<!-- SIDEBAR_ITEMS -->
+      </div>
+    </aside>
+    <main class="content">
+      <div class="topbar">
+        <div class="channel-pill" id="channelIcon">&#127968;</div>
+        <div style="flex: 1; min-width: 0;">
+          <div class="channel-name" id="channelName">Главная</div>
+          <div class="channel-meta" id="channelMeta">Глобальный поиск по экспортам</div>
+        </div>
+        <div class="topbar-right">
+          <div style="position: relative;">
+            <input type="text" id="chatSearch" class="topbar-search-input" placeholder="Search in chat" autocomplete="off" style="display:none;">
+            <div class="search-results-dropdown" id="chatSearchResults"></div>
+          </div>
+          <button class="icon-btn" id="printBtn" title="Save as PDF (print)" style="display:none;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></button>
+        </div>
+      </div>
+      <div class="viewer-wrapper">
+        <iframe id="viewer" class="viewer" name="viewer" style="display:none;"></iframe>
+        <div id="placeholder" class="placeholder" style="display:none;">Select a chat on the left</div>
+
+        <!-- Home page -->
+        <div id="homeView" class="home-view visible">
+          <div class="home-hero">
+            <div class="home-title">Rocket.Chat Exports</div>
+            <div class="home-subtitle">Архив экспортированных чатов и каналов. Выберите чат в списке слева или воспользуйтесь глобальным поиском по всем экспортам.</div>
+            <div id="homeStats" class="home-stats"></div>
+            <div class="home-search-box">
+              <div class="home-search-main">
+                <input type="text" id="homeSearchInput" placeholder="Поиск по всем чатам..." autocomplete="off">
+                <button id="homeSearchBtn">Найти</button>
+              </div>
+              <div class="home-filters">
+                <div class="home-filter-group">
+                  <label>Автор</label>
+                  <input type="text" id="homeFilterAuthor" placeholder="Имя или ник" autocomplete="off" style="width:200px;">
+                  <div class="user-autocomplete" id="userAutocomplete"></div>
+                </div>
+                <div class="home-filter-group">
+                  <label>После</label>
+                  <input type="date" id="homeFilterAfter">
+                </div>
+                <div class="home-filter-group">
+                  <label>До</label>
+                  <input type="date" id="homeFilterBefore">
+                </div>
+                <div class="home-filter-group">
+                  <label class="home-regex-label"><input type="checkbox" id="homeFilterRegex"> Regex</label>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="home-results" id="homeResults"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <button class="mobile-toggle" id="mobileToggle">&#9776;</button>
+
+  <!-- Delete confirmation modal -->
+  <div class="modal-overlay" id="deleteModal">
+    <div class="modal-box">
+      <div class="modal-title">Delete export</div>
+      <div class="modal-text" id="deleteModalText">Are you sure you want to delete this export?</div>
+      <div class="modal-actions">
+        <button class="modal-btn modal-btn-cancel" id="deleteCancelBtn">Cancel</button>
+        <button class="modal-btn modal-btn-danger" id="deleteConfirmBtn">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ===== DOM refs ===== */
+    const items = Array.from(document.querySelectorAll('.export-item[data-path]'));
+    const homeItem = document.querySelector('.export-item[data-home]');
+    const viewer = document.getElementById('viewer');
+    const placeholder = document.getElementById('placeholder');
+    const homeView = document.getElementById('homeView');
+    const searchInput = document.getElementById('searchChats');
+    const channelName = document.getElementById('channelName');
+    const channelMeta = document.getElementById('channelMeta');
+    const channelIcon = document.getElementById('channelIcon');
+    const chatSearchInput = document.getElementById('chatSearch');
+    const chatSearchResults = document.getElementById('chatSearchResults');
+    const sidebarEl = document.getElementById('sidebar');
+    const sidebarOverlay = document.getElementById('sidebarOverlay');
+    const mobileToggle = document.getElementById('mobileToggle');
+    const deleteModal = document.getElementById('deleteModal');
+    const deleteModalText = document.getElementById('deleteModalText');
+    const deleteCancelBtn = document.getElementById('deleteCancelBtn');
+    const deleteConfirmBtn = document.getElementById('deleteConfirmBtn');
+    const printBtn = document.getElementById('printBtn');
+
+    // Home search elements
+    const homeSearchInput = document.getElementById('homeSearchInput');
+    const homeSearchBtn = document.getElementById('homeSearchBtn');
+    const homeFilterAuthor = document.getElementById('homeFilterAuthor');
+    const homeFilterAfter = document.getElementById('homeFilterAfter');
+    const homeFilterBefore = document.getElementById('homeFilterBefore');
+    const homeFilterRegex = document.getElementById('homeFilterRegex');
+    const homeResults = document.getElementById('homeResults');
+    const userAutocomplete = document.getElementById('userAutocomplete');
+
+    const normalize = (text) => (text || '').toLowerCase().replace(/\u0451/g, '\u0435').replace(/\s+/g, ' ').trim();
+    const escapeHtml = (s) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    let currentActivePath = null;
+    let isHomePage = true;
+    let currentChatResults = [];
+    let selectedResultIndex = -1;
+    let pendingDeleteItem = null;
+    let acSelectedIndex = -1;
+
+    /* ===== Data ===== */
+    const chatSearchData = JSON.parse(document.getElementById('chatSearchData').textContent);
+    let usersData = [];
+    try { usersData = JSON.parse(document.getElementById('usersData').textContent); } catch(e) {}
+
+    /* ===== Stats on home page ===== */
+    (function() {
+      var totalChats = items.length;
+      var totalMessages = 0;
+      items.forEach(function(el) { totalMessages += parseInt(el.dataset.messages) || 0; });
+      var totalUsers = usersData.length;
+      var statsEl = document.getElementById('homeStats');
+      if (totalChats > 0) {
+        statsEl.innerHTML =
+          '<div class="home-stat"><div class="home-stat-value">' + totalChats + '</div><div class="home-stat-label">Экспортированных чатов</div></div>' +
+          '<div class="home-stat"><div class="home-stat-value">' + totalMessages.toLocaleString() + '</div><div class="home-stat-label">Сообщений</div></div>' +
+          '<div class="home-stat"><div class="home-stat-value">' + totalUsers + '</div><div class="home-stat-label">Пользователей</div></div>';
+      }
+    })();
+
+    /* ===== Mobile sidebar ===== */
+    function toggleSidebar(open) {
+      sidebarEl.classList.toggle('open', open);
+      sidebarOverlay.classList.toggle('open', open);
+    }
+    mobileToggle.addEventListener('click', () => toggleSidebar(true));
+    sidebarOverlay.addEventListener('click', () => toggleSidebar(false));
+
+    /* ===== Sorting ===== */
+    const sortBtns = document.querySelectorAll('.sort-btn');
+    let currentSort = 'date';
+
+    function sortItems(mode) {
+      currentSort = mode;
+      sortBtns.forEach(b => b.classList.toggle('active', b.dataset.sort === mode));
+      const parent = document.getElementById('exports');
+      const sorted = [...items].sort((a, b) => {
+        if (mode === 'alpha') {
+          return (a.dataset.title || '').localeCompare(b.dataset.title || '', 'ru');
+        } else if (mode === 'messages') {
+          return (parseInt(b.dataset.messages) || 0) - (parseInt(a.dataset.messages) || 0);
+        }
+        return 0;
+      });
+      sorted.forEach(el => parent.appendChild(el));
+    }
+    sortBtns.forEach(btn => btn.addEventListener('click', () => sortItems(btn.dataset.sort)));
+
+    /* ===== Show Home ===== */
+    function showHome() {
+      isHomePage = true;
+      currentActivePath = null;
+      items.forEach(el => el.classList.remove('active'));
+      if (homeItem) homeItem.classList.add('active');
+      viewer.style.display = 'none';
+      placeholder.style.display = 'none';
+      homeView.classList.add('visible');
+      channelName.textContent = 'Главная';
+      channelMeta.textContent = 'Глобальный поиск по экспортам';
+      channelIcon.innerHTML = '&#127968;';
+      chatSearchInput.style.display = 'none';
+      printBtn.style.display = 'none';
+      chatSearchResults.classList.remove('visible');
+      toggleSidebar(false);
+    }
+
+    /* ===== Active item (chat) ===== */
+    function setActive(item) {
+      isHomePage = false;
+      items.forEach(el => el.classList.remove('active'));
+      if (homeItem) homeItem.classList.remove('active');
+      item.classList.add('active');
+      viewer.style.display = 'block';
+      placeholder.style.display = 'none';
+      homeView.classList.remove('visible');
+      viewer.src = item.dataset.path;
+      currentActivePath = item.dataset.path;
+      channelName.textContent = item.dataset.title || 'Chat';
+      channelMeta.textContent = item.dataset.meta || '';
+      channelIcon.textContent = item.dataset.icon || '#';
+      currentChatResults = [];
+      chatSearchResults.classList.remove('visible');
+      chatSearchResults.innerHTML = '';
+      chatSearchInput.style.display = '';
+      chatSearchInput.value = '';
+      printBtn.style.display = '';
+      toggleSidebar(false);
+    }
+
+    // Home item click
+    if (homeItem) {
+      homeItem.addEventListener('click', showHome);
+    }
+
+    items.forEach((item) => {
+      item.addEventListener('click', (e) => {
+        if (e.target.closest('.item-delete')) return;
+        setActive(item);
+      });
+    });
+
+    // Show home on initial load
+    showHome();
+
+    /* ===== Sidebar filter ===== */
+    function applyFilter() {
+      const value = normalize(searchInput.value);
+      items.forEach(item => {
+        const text = normalize(item.dataset.search || item.innerText);
+        const match = !value || text.includes(value);
+        item.style.display = match ? '' : 'none';
+      });
+      // Keep home item always visible
+      if (homeItem) homeItem.style.display = '';
+    }
+    searchInput.addEventListener('input', applyFilter);
+
+    if (!items.length) {
+      placeholder.textContent = 'No exports yet';
+    }
+
+    /* ===== Delete export ===== */
+    document.querySelectorAll('.item-delete').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const item = btn.closest('.export-item');
+        pendingDeleteItem = item;
+        deleteModalText.textContent = 'Delete export "' + (item.dataset.title || 'unknown') + '"?';
+        deleteModal.classList.add('visible');
+      });
+    });
+    deleteCancelBtn.addEventListener('click', () => {
+      deleteModal.classList.remove('visible');
+      pendingDeleteItem = null;
+    });
+    deleteConfirmBtn.addEventListener('click', () => {
+      if (!pendingDeleteItem) return;
+      const dirName = pendingDeleteItem.dataset.exportdir;
+      if (!dirName) return;
+      deleteConfirmBtn.disabled = true;
+      deleteConfirmBtn.textContent = '...';
+      fetch('/api/exports/' + encodeURIComponent(dirName), { method: 'DELETE' })
+        .then(r => { if (!r.ok) throw new Error('Failed'); return r.json(); })
+        .then(() => {
+          const idx = items.indexOf(pendingDeleteItem);
+          pendingDeleteItem.remove();
+          items.splice(idx, 1);
+          if (pendingDeleteItem.classList.contains('active') && items.length) setActive(items[0]);
+          else if (!items.length) {
+            showHome();
+          }
+        })
+        .catch(() => alert('Failed to delete export'))
+        .finally(() => {
+          deleteModal.classList.remove('visible');
+          deleteConfirmBtn.disabled = false;
+          deleteConfirmBtn.textContent = 'Delete';
+          pendingDeleteItem = null;
+        });
+    });
+
+    /* ===== PDF/Print ===== */
+    printBtn.addEventListener('click', () => {
+      if (currentActivePath) {
+        const printWin = window.open(currentActivePath, '_blank');
+        if (printWin) {
+          printWin.addEventListener('load', () => {
+            setTimeout(() => printWin.print(), 300);
+          });
+        }
+      } else {
+        window.print();
+      }
+    });
+
+    /* ===== In-chat search (simple text only) ===== */
+    window.addEventListener('message', (event) => {
+      if (event.data && event.data.type === 'searchResults') {
+        currentChatResults = event.data.results || [];
+        displayChatSearchResults(event.data.query);
+      }
+    });
+
+    function highlightText(text, query) {
+      const escaped = escapeHtml(text);
+      if (!query) return escaped;
+      const tokens = normalize(query).split(/\s+/).filter(t => t.length > 1);
+      if (!tokens.length) return escaped;
+      const pattern = tokens.map(escapeRegex).join('|');
+      return escaped.replace(new RegExp('(' + pattern + ')', 'gi'), '<span class="search-highlight">$1</span>');
+    }
+
+    function displayChatSearchResults(query) {
+      selectedResultIndex = -1;
+      if (!query || query.length < 2 || isHomePage) {
+        chatSearchResults.classList.remove('visible');
+        chatSearchResults.innerHTML = '';
+        return;
+      }
+
+      var html = '';
+      if (currentChatResults.length > 0) {
+        html += '<div style="padding: 6px 10px; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">' +
+          currentChatResults.length + ' results</div>';
+        currentChatResults.forEach((result, index) => {
+          const highlightedSnippet = highlightText(result.snippet, query);
+          html += '<div class="search-result-item" data-message-index="' + result.index + '" data-ridx="' + index + '">' +
+            '<div class="search-result-snippet">' + highlightedSnippet + '</div>' +
+            '<div class="search-result-meta">' + escapeHtml(result.username) + ' &bull; ' + escapeHtml(result.time) + '</div>' +
+            '</div>';
+        });
+      } else {
+        html = '<div style="padding: 12px; color: var(--text-muted); text-align: center;">Nothing found</div>';
+      }
+
+      chatSearchResults.innerHTML = html;
+      chatSearchResults.classList.add('visible');
+
+      chatSearchResults.querySelectorAll('.search-result-item').forEach(item => {
+        item.addEventListener('click', () => {
+          const messageIndex = parseInt(item.dataset.messageIndex);
+          if (viewer.contentWindow) {
+            viewer.contentWindow.postMessage({ type: 'scrollToMessage', index: messageIndex }, '*');
+          }
+          chatSearchResults.classList.remove('visible');
+        });
+      });
+    }
+
+    let chatSearchTimeout;
+    chatSearchInput.addEventListener('input', () => {
+      clearTimeout(chatSearchTimeout);
+      chatSearchTimeout = setTimeout(() => {
+        var q = chatSearchInput.value.trim();
+        if (viewer.contentWindow) {
+          viewer.contentWindow.postMessage({ type: 'search', query: q }, '*');
+        }
+      }, 300);
+    });
+
+    /* ===== User autocomplete ===== */
+    function showUserAutocomplete(query) {
+      if (!query || query.length < 1) {
+        userAutocomplete.classList.remove('visible');
+        return;
+      }
+      var q = normalize(query);
+      var matches = usersData.filter(function(u) {
+        return normalize(u.username).indexOf(q) !== -1 || normalize(u.name).indexOf(q) !== -1;
+      }).slice(0, 15);
+
+      if (!matches.length) {
+        userAutocomplete.classList.remove('visible');
+        return;
+      }
+
+      acSelectedIndex = -1;
+      var html = '';
+      matches.forEach(function(u, i) {
+        html += '<div class="user-ac-item" data-idx="' + i + '" data-username="' + escapeHtml(u.username) + '">' +
+          '<div class="user-ac-name">' + escapeHtml(u.name || u.username) + '</div>' +
+          '<div class="user-ac-username">@' + escapeHtml(u.username) + '</div>' +
+          '</div>';
+      });
+      userAutocomplete.innerHTML = html;
+      userAutocomplete.classList.add('visible');
+
+      userAutocomplete.querySelectorAll('.user-ac-item').forEach(function(el) {
+        el.addEventListener('click', function() {
+          homeFilterAuthor.value = el.dataset.username;
+          userAutocomplete.classList.remove('visible');
+        });
+      });
+    }
+
+    homeFilterAuthor.addEventListener('input', function() {
+      showUserAutocomplete(homeFilterAuthor.value);
+    });
+    homeFilterAuthor.addEventListener('focus', function() {
+      if (homeFilterAuthor.value) showUserAutocomplete(homeFilterAuthor.value);
+    });
+    homeFilterAuthor.addEventListener('keydown', function(e) {
+      var acItems = userAutocomplete.querySelectorAll('.user-ac-item');
+      if (!userAutocomplete.classList.contains('visible') || !acItems.length) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        acSelectedIndex = Math.min(acSelectedIndex + 1, acItems.length - 1);
+        acItems.forEach(function(el, i) { el.classList.toggle('selected', i === acSelectedIndex); });
+        acItems[acSelectedIndex].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        acSelectedIndex = Math.max(acSelectedIndex - 1, 0);
+        acItems.forEach(function(el, i) { el.classList.toggle('selected', i === acSelectedIndex); });
+        acItems[acSelectedIndex].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (acSelectedIndex >= 0 && acSelectedIndex < acItems.length) {
+          homeFilterAuthor.value = acItems[acSelectedIndex].dataset.username;
+          userAutocomplete.classList.remove('visible');
+        }
+      } else if (e.key === 'Escape') {
+        userAutocomplete.classList.remove('visible');
+      }
+    });
+
+    /* ===== Global search (Home page) ===== */
+    function countMatches(text, query) {
+      var norm = normalize(text);
+      var tokens = normalize(query).split(/\s+/).filter(t => t.length > 1);
+      if (!tokens.length) return 0;
+      var count = 0;
+      tokens.forEach(token => {
+        var pos = 0;
+        while ((pos = norm.indexOf(token, pos)) !== -1) { count++; pos += token.length; }
+      });
+      return count;
+    }
+
+    function performHomeSearch() {
+      var textQuery = homeSearchInput.value.trim();
+      var authorFilter = homeFilterAuthor.value.trim().toLowerCase();
+      var afterFilter = homeFilterAfter.value;
+      var beforeFilter = homeFilterBefore.value;
+      var useRegex = homeFilterRegex.checked;
+      var regexObj = null;
+
+      if (useRegex && textQuery) {
+        var rxMatch = textQuery.match(/^\/(.+)\/([gimsuy]*)$/);
+        if (rxMatch) {
+          try { regexObj = new RegExp(rxMatch[1], rxMatch[2] || 'i'); } catch(e) { /* invalid */ }
+        } else {
+          try { regexObj = new RegExp(textQuery, 'i'); } catch(e) { /* invalid */ }
+        }
+      }
+
+      if (!textQuery && !authorFilter && !afterFilter && !beforeFilter) {
+        homeResults.innerHTML = '';
+        return;
+      }
+
+      // Resolve author: if user typed a name, find matching usernames
+      var authorUsernames = [];
+      if (authorFilter) {
+        usersData.forEach(function(u) {
+          if (normalize(u.username).indexOf(authorFilter) !== -1 || normalize(u.name).indexOf(authorFilter) !== -1) {
+            authorUsernames.push(u.username.toLowerCase());
+          }
+        });
+        // If no autocomplete match, use as-is
+        if (!authorUsernames.length) authorUsernames.push(authorFilter);
+      }
+
+      var tokens = [];
+      if (textQuery && !useRegex) {
+        tokens = normalize(textQuery).split(/\s+/).filter(function(t) { return t.length > 0; });
+      }
+
+      var results = [];
+      chatSearchData.forEach(function(chat) {
+        var content = normalize(chat.content);
+
+        // Text filter
+        if (useRegex && regexObj) {
+          if (!regexObj.test(chat.content)) return;
+        } else if (tokens.length) {
+          var allPresent = tokens.every(function(t) { return content.indexOf(t) !== -1; });
+          if (!allPresent) return;
+        }
+
+        // Author filter: check if any matching username appears in content
+        if (authorUsernames.length) {
+          var found = authorUsernames.some(function(u) { return content.indexOf(u) !== -1; });
+          if (!found) return;
+        }
+
+        // Snippet
+        var matchCount = 0;
+        if (tokens.length) {
+          matchCount = countMatches(chat.content, textQuery);
+        } else {
+          matchCount = 1;
+        }
+
+        var firstToken = tokens.length ? tokens[0] : (authorUsernames.length ? authorUsernames[0] : '');
+        var firstTokenIdx = firstToken ? content.indexOf(firstToken) : 0;
+        if (firstTokenIdx === -1) firstTokenIdx = 0;
+        var start = Math.max(0, firstTokenIdx - 60);
+        var end = Math.min(chat.content.length, firstTokenIdx + 120);
+        var snippet = chat.content.substring(start, end);
+        if (start > 0) snippet = '...' + snippet;
+        if (end < chat.content.length) snippet += '...';
+
+        results.push({ chat: chat, snippet: snippet, matchCount: matchCount });
+      });
+
+      results.sort(function(a, b) { return b.matchCount - a.matchCount; });
+
+      var html = '<div class="home-results-header">Результаты поиска <span class="search-result-count">' + results.length + ' чатов</span></div>';
+
+      if (!results.length) {
+        html += '<div style="padding: 40px; text-align: center; color: var(--text-secondary);">Ничего не найдено</div>';
+      } else {
+        results.forEach(function(result) {
+          var highlighted = highlightText(result.snippet, textQuery);
+          html += '<div class="home-result-card" data-path="' + escapeHtml(result.chat.path) + '">' +
+            '<div class="home-result-card-title">' + escapeHtml(result.chat.icon) + ' ' + escapeHtml(result.chat.title) +
+            '<span class="search-result-count">' + result.matchCount + '</span></div>' +
+            '<div class="home-result-card-snippet">' + highlighted + '</div>' +
+            '<div class="home-result-card-meta">' + escapeHtml(result.chat.meta) + '</div>' +
+            '</div>';
+        });
+      }
+
+      homeResults.innerHTML = html;
+
+      homeResults.querySelectorAll('.home-result-card').forEach(function(card) {
+        card.addEventListener('click', function() {
+          var targetItem = items.find(function(el) { return el.dataset.path === card.dataset.path; });
+          if (targetItem) {
+            setActive(targetItem);
+            // After iframe loads, send search query to highlight in chat
+            if (textQuery) {
+              var sendQuery = function() {
+                var q = textQuery;
+                if (authorFilter) q = 'from:' + homeFilterAuthor.value.trim() + ' ' + q;
+                if (afterFilter) q = 'after:' + afterFilter + ' ' + q;
+                if (beforeFilter) q = 'before:' + beforeFilter + ' ' + q;
+                if (useRegex && !q.startsWith('/')) q = '/' + q + '/i';
+                viewer.contentWindow.postMessage({ type: 'search', query: q.trim() }, '*');
+              };
+              viewer.addEventListener('load', sendQuery, { once: true });
+            }
+          }
+        });
+      });
+    }
+
+    homeSearchBtn.addEventListener('click', performHomeSearch);
+    homeSearchInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') performHomeSearch();
+    });
+    // Also trigger on Enter in filter fields
+    [homeFilterAuthor, homeFilterAfter, homeFilterBefore].forEach(function(el) {
+      el.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') { userAutocomplete.classList.remove('visible'); performHomeSearch(); }
+      });
+    });
+
+    /* ===== Keyboard navigation ===== */
+    document.addEventListener('keydown', (e) => {
+      // Ctrl+Shift+F — focus search
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'F') {
+        e.preventDefault();
+        if (isHomePage) {
+          homeSearchInput.focus();
+        } else {
+          chatSearchInput.focus();
+        }
+        return;
+      }
+
+      // Escape
+      if (e.key === 'Escape') {
+        if (deleteModal.classList.contains('visible')) {
+          deleteModal.classList.remove('visible');
+          pendingDeleteItem = null;
+          return;
+        }
+        if (userAutocomplete.classList.contains('visible')) {
+          userAutocomplete.classList.remove('visible');
+          return;
+        }
+        if (chatSearchResults.classList.contains('visible')) {
+          chatSearchResults.classList.remove('visible');
+          return;
+        }
+        return;
+      }
+
+      // Arrow keys for chat search results
+      if (chatSearchResults.classList.contains('visible') && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        e.preventDefault();
+        const resultItems = chatSearchResults.querySelectorAll('.search-result-item');
+        if (!resultItems.length) return;
+        resultItems.forEach(r => r.classList.remove('selected'));
+        if (e.key === 'ArrowDown') {
+          selectedResultIndex = Math.min(selectedResultIndex + 1, resultItems.length - 1);
+        } else {
+          selectedResultIndex = Math.max(selectedResultIndex - 1, 0);
+        }
+        var sel = resultItems[selectedResultIndex];
+        if (sel) { sel.classList.add('selected'); sel.scrollIntoView({ block: 'nearest' }); }
+      }
+
+      // Enter on chat search result
+      if (e.key === 'Enter' && chatSearchResults.classList.contains('visible')) {
+        const resultItems = chatSearchResults.querySelectorAll('.search-result-item');
+        if (selectedResultIndex >= 0 && selectedResultIndex < resultItems.length) {
+          resultItems[selectedResultIndex].click();
+        }
+      }
+    });
+
+    /* ===== Close dropdowns on outside click ===== */
+    document.addEventListener('click', (e) => {
+      // Chat search dropdown
+      if (!chatSearchResults.contains(e.target) && e.target !== chatSearchInput) {
+        chatSearchResults.classList.remove('visible');
+        if (!isHomePage && !chatSearchInput.value && viewer.contentWindow) {
+          viewer.contentWindow.postMessage({ type: 'search', query: '' }, '*');
+        }
+      }
+      // User autocomplete
+      if (!userAutocomplete.contains(e.target) && e.target !== homeFilterAuthor) {
+        userAutocomplete.classList.remove('visible');
+      }
+    });
+  </script>
+</body>
+</html>

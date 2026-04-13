@@ -1,0 +1,120 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rocketchat-exporter"
+version = "2.0.0"
+description = "Advanced Rocket.Chat export tool with web UI and analytics"
+readme = "README.md"
+license = {file = "LICENSE"}
+authors = [
+    {name = "Rocket.Chat Exporter Team", email = "team@example.com"},
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Communications :: Chat",
+    "Topic :: Utilities",
+]
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.0.0",
+    "emoji>=2.10.0",
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.23.0",
+    "jinja2>=3.1.0",
+    "redis>=4.5.0",
+    "celery>=5.3.0",
+    "flower>=2.0.0",
+    "reportlab>=4.0.0",
+    "pandas>=2.0.0",
+    "matplotlib>=3.7.0",
+    "seaborn>=0.12.0",
+    "schedule>=1.2.0",
+    "python-multipart>=0.0.6",
+    "aiofiles>=23.0.0",
+    "slowapi>=0.1.9",
+    "wordcloud>=1.9.0",
+    "textblob>=0.18.0",
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.21.0",
+    "pytest-cov>=4.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "black>=23.0.0",
+    "isort>=5.12.0",
+    "flake8>=6.0.0",
+    "mypy>=1.5.0",
+    "pre-commit>=3.5.0",
+]
+docs = [
+    "mkdocs>=1.5.0",
+    "mkdocs-material>=9.0.0",
+]
+monitoring = [
+    "prometheus-client>=0.17.0",
+    "sentry-sdk>=1.30.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/your-org/rocketchat-exporter"
+Documentation = "https://rocketchat-exporter.readthedocs.io/"
+Repository = "https://github.com/your-org/rocketchat-exporter.git"
+Issues = "https://github.com/your-org/rocketchat-exporter/issues"
+Changelog = "https://github.com/your-org/rocketchat-exporter/blob/main/CHANGELOG.md"
+
+[project.scripts]
+rocketchat-exporter = "webapp.main:app"
+rocketchat-scheduler = "scheduler:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+exclude = ["tests*", "docs*"]
+
+[tool.black]
+line-length = 100
+target-version = ['py311']
+
+[tool.isort]
+profile = "black"
+line_length = 100
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+    "--strict-markers",
+    "--strict-config",
+    "--cov=webapp",
+    "--cov=export",
+    "--cov-report=html",
+    "--cov-report=term-missing",
+]
+
+[tool.coverage.run]
+source = ["webapp", "export"]
+omit = ["*/tests/*", "*/venv/*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+]

@@ -1,0 +1,2016 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rocket.Chat Exporter UI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+
+        :root {
+            --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --secondary-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            --success-gradient: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            --warning-gradient: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+            --danger-gradient: linear-gradient(135deg, #ff6b6b 0%, #ee5a24 100%);
+
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #111118;
+            --bg-tertiary: #1a1a24;
+            --bg-card: rgba(26, 26, 36, 0.95);
+
+            --text-primary: #ffffff;
+            --text-secondary: #a1a1aa;
+            --text-muted: #71717a;
+
+            --border-color: rgba(255, 255, 255, 0.1);
+            --border-hover: rgba(255, 255, 255, 0.2);
+
+            --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+
+            --radius-sm: 6px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+            --radius-xl: 24px;
+
+            --transition-fast: 0.15s ease;
+            --transition-normal: 0.25s ease;
+            --transition-slow: 0.4s ease;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Inter', "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .animate-fade-in-up {
+            animation: fadeInUp 0.6s ease-out;
+        }
+
+        .animate-pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        .animate-spin {
+            animation: spin 1s linear infinite;
+        }
+        .app {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            padding: 40px 20px;
+            background: var(--bg-card);
+            border-radius: var(--radius-xl);
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-lg);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: var(--primary-gradient);
+        }
+
+        h1 {
+            margin: 0 0 8px;
+            font-size: 42px;
+            font-weight: 700;
+            background: var(--primary-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: -0.02em;
+        }
+
+        .subtitle {
+            font-size: 18px;
+            color: var(--text-secondary);
+            margin: 0;
+            font-weight: 400;
+        }
+
+
+        .export-status {
+            position:fixed;
+            top:20px;
+            right:20px;
+            background:var(--bg-card);
+            border:1px solid var(--border-color);
+            border-radius:10px;
+            padding:12px 16px;
+            box-shadow:var(--shadow-lg);
+            z-index:1000;
+            max-width:300px;
+            font-size:14px;
+        }
+        .export-status.running { border-color:#4facfe; }
+        .export-status.success { border-color:#10b981; }
+        .export-status.failed { border-color:#ef4444; }
+
+        .error {
+            background: rgba(239,68,68,0.1);
+            border: 1px solid rgba(239,68,68,0.3);
+            padding: 14px;
+            border-radius: 10px;
+            text-align: center;
+            color: #ef4444;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 32px;
+            margin-bottom: 40px;
+        }
+
+        @media (max-width: 1024px) {
+            .cards {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: var(--bg-card);
+            border-radius: var(--radius-lg);
+            padding: 32px;
+            box-shadow: var(--shadow-xl);
+            border: 1px solid var(--border-color);
+            transition: all var(--transition-normal);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            border-color: var(--border-hover);
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--primary-gradient);
+            opacity: 0;
+            transition: opacity var(--transition-normal);
+        }
+
+        .card:hover::before {
+            opacity: 1;
+        }
+
+        .card-main {
+            background: var(--bg-card);
+            background-image:
+                radial-gradient(circle at 20% 80%, rgba(120, 119, 198, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, rgba(255, 255, 255, 0.05) 0%, transparent 50%);
+        }
+        .form-group {
+            margin-bottom: 24px;
+        }
+
+        label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 8px;
+            color: var(--text-secondary);
+        }
+
+        input {
+            width: 100%;
+            padding: 14px 16px;
+            border-radius: var(--radius-md);
+            border: 2px solid var(--border-color);
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            font-size: 16px;
+            font-weight: 400;
+            transition: all var(--transition-fast);
+            margin-bottom: 0;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+            background: var(--bg-secondary);
+        }
+
+        input::placeholder {
+            color: var(--text-muted);
+        }
+        .button-group {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+        }
+
+        button {
+            border: none;
+            border-radius: var(--radius-md);
+            padding: 14px 20px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all var(--transition-fast);
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            position: relative;
+            overflow: hidden;
+            text-transform: none;
+            letter-spacing: 0.02em;
+        }
+
+        button::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left var(--transition-normal);
+        }
+
+        button:hover::before {
+            left: 100%;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        button:disabled::before {
+            display: none;
+        }
+
+        .btn-primary {
+            background: var(--primary-gradient);
+            color: #fff;
+            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.3);
+            min-width: 180px;
+            justify-content: center;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 35px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: var(--bg-secondary);
+            border-color: var(--border-hover);
+            transform: translateY(-1px);
+            box-shadow: var(--shadow-md);
+        }
+
+        .btn-loading {
+            position: relative;
+            color: transparent !important;
+        }
+
+        .btn-loading::after {
+            content: '';
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            top: 50%;
+            left: 50%;
+            margin-left: -8px;
+            margin-top: -8px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s linear infinite;
+        }
+        .rooms-section {
+            margin-top: 32px;
+        }
+
+        .rooms-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .rooms-count {
+            font-size: 14px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .rooms-list {
+            max-height: 400px;
+            overflow-y: auto;
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-color);
+            background: var(--bg-tertiary);
+            scrollbar-width: thin;
+            scrollbar-color: var(--border-hover) transparent;
+        }
+
+        .rooms-list::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .rooms-list::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .rooms-list::-webkit-scrollbar-thumb {
+            background: var(--border-hover);
+            border-radius: 3px;
+        }
+
+        .rooms-list::-webkit-scrollbar-thumb:hover {
+            background: var(--text-muted);
+        }
+
+        .room-item {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+            transition: background var(--transition-fast);
+            cursor: pointer;
+        }
+
+        .room-item:last-child {
+            border-bottom: none;
+        }
+
+        .room-item:hover {
+            background: var(--bg-secondary);
+        }
+
+        .room-item.alert-room {
+            background: rgba(245, 158, 11, 0.05);
+            border-left: 3px solid #f59e0b;
+        }
+
+        .room-item.alert-room:hover {
+            background: rgba(245, 158, 11, 0.1);
+        }
+
+        .section-checkbox {
+            width: 18px;
+            height: 18px;
+            accent-color: #667eea;
+            cursor: pointer;
+            margin: 0;
+        }
+
+        .section-checkbox[indeterminate] {
+            accent-color: #9ca3af;
+        }
+
+        .section-toggle {
+            font-size: 14px;
+            transition: transform 0.2s ease;
+            margin-left: auto;
+        }
+
+        .section-title {
+            flex: 1;
+        }
+
+        .section-title small {
+            color: var(--text-muted);
+            font-size: 12px;
+            font-weight: 400;
+            display: block;
+            margin-top: 2px;
+        }
+
+        .room-section-container {
+            animation: slideDown 0.3s ease;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                max-height: 0;
+            }
+            to {
+                opacity: 1;
+                max-height: 1000px;
+            }
+        }
+
+        .room-checkbox {
+            width: 18px;
+            height: 18px;
+            accent-color: #667eea;
+            cursor: pointer;
+        }
+
+        .room-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            flex: 1;
+        }
+
+        .room-name {
+            font-weight: 600;
+            font-size: 16px;
+            color: var(--text-primary);
+            line-height: 1.3;
+        }
+
+        .room-type {
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .room-type::before {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--primary-gradient);
+        }
+
+        .room-stats {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+        .status-panel {
+            padding: 24px;
+            border-radius: var(--radius-lg);
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-md);
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .status-panel::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--secondary-gradient);
+        }
+
+        .status-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .status-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: var(--radius-md);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+        }
+
+        .status-icon.running {
+            background: var(--warning-gradient);
+            color: white;
+        }
+
+        .status-icon.success {
+            background: var(--success-gradient);
+            color: white;
+        }
+
+        .status-icon.failed {
+            background: var(--danger-gradient);
+            color: white;
+        }
+
+        .status-icon.queued {
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+        }
+
+        .status-content {
+            flex: 1;
+        }
+
+        .status-title {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+            font-weight: 600;
+        }
+
+        .status-text {
+            font-size: 16px;
+            color: var(--text-primary);
+            font-weight: 600;
+            line-height: 1.4;
+        }
+
+        .skip-section {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .skip-button {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: var(--radius-md);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all var(--transition-fast);
+        }
+
+        .skip-button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.4);
+        }
+
+        .skipped-rooms {
+            margin-top: 12px;
+            padding: 12px;
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-color);
+        }
+
+        .skipped-room {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .skipped-room:last-child {
+            border-bottom: none;
+        }
+
+        .skipped-room-name {
+            font-size: 14px;
+            color: var(--text-primary);
+        }
+
+        .skipped-room-time {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+        .jobs-container {
+            margin-top: 16px;
+        }
+
+        .jobs-table {
+            width: 100%;
+            border-collapse: collapse;
+            border-radius: var(--radius-md);
+            overflow: hidden;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .jobs-table th {
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            padding: 16px 20px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .jobs-table td {
+            padding: 16px 20px;
+            font-size: 14px;
+            color: var(--text-primary);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .jobs-table tbody tr:hover {
+            background: var(--bg-tertiary);
+        }
+
+        .job-room-name {
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .job-stats {
+            display: flex;
+            gap: 16px;
+            color: var(--text-secondary);
+        }
+
+        .job-stat {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 13px;
+        }
+
+        .job-stat::before {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--primary-gradient);
+        }
+
+        .badge {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+        }
+
+        .badge-success {
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.2);
+        }
+
+        .badge-failed {
+            background: rgba(248, 113, 113, 0.15);
+            color: #f87171;
+            border: 1px solid rgba(248, 113, 113, 0.2);
+        }
+
+        .badge-running {
+            background: var(--warning-gradient);
+            color: white;
+            border: 1px solid rgba(251, 191, 36, 0.2);
+        }
+
+        .badge-queued {
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-color);
+        }
+
+        .download-section {
+            margin-top: 20px;
+            padding: 20px;
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-color);
+        }
+
+        .skipped-rooms-manager {
+            margin-bottom: 24px;
+            padding: 20px;
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-color);
+        }
+
+        .skipped-room-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            margin-bottom: 8px;
+            background: var(--bg-secondary);
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-color);
+        }
+
+        .skipped-room-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .skipped-room-checkbox {
+            width: 16px;
+            height: 16px;
+        }
+
+        .skipped-room-info {
+            flex: 1;
+        }
+
+        .skipped-room-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .skipped-room-meta {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        .download-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 16px;
+            padding: 12px 20px;
+            background: rgba(102, 126, 234, 0.1);
+            border-radius: var(--radius-md);
+            border: 1px solid rgba(102, 126, 234, 0.2);
+            transition: all var(--transition-fast);
+        }
+
+        .download-link:hover {
+            background: rgba(102, 126, 234, 0.15);
+            transform: translateY(-1px);
+        }
+
+        .download-link::before {
+            content: '📦';
+            font-size: 18px;
+        }
+
+        .skipped-rooms {
+            margin-top: 12px;
+            padding: 12px;
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-color);
+        }
+
+        .skip-room-container {
+            margin-top: 16px;
+            padding: 16px;
+            background: rgba(251, 191, 36, 0.1);
+            border: 1px solid rgba(251, 191, 36, 0.3);
+            border-radius: var(--radius-md);
+            display: none;
+        }
+
+        .skip-room-container.visible {
+            display: block;
+        }
+
+        .skip-room-text {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+        }
+
+        .skip-room-button {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: var(--radius-md);
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all var(--transition-fast);
+        }
+
+        .skip-room-button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.4);
+        }
+
+        .skip-room-button:active {
+            transform: translateY(0);
+        }
+
+        /* Старые стили для кнопки пропуска (в status-header, если понадобится) */
+        .status-header .skip-button {
+            background: #f59e0b;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all var(--transition-fast);
+            margin-left: 8px;
+        }
+
+        .status-header .skip-button:hover {
+            background: #d97706;
+            transform: translateY(-1px);
+        }
+
+        .skip-button:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Новые стили для кнопки пропуска в progress-контейнере */
+        .skip-section {
+            margin-top: 12px;
+            text-align: center;
+        }
+
+        .skip-section .skip-button {
+            display: block;
+            margin: 0 auto 8px auto;
+            width: 100%;
+            max-width: 280px;
+            padding: 10px 16px;
+            font-size: 14px;
+            font-weight: 500;
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            border: none;
+            border-radius: 8px;
+            color: white;
+            cursor: pointer;
+            transition: all var(--transition-fast);
+            box-shadow: 0 2px 4px rgba(245, 158, 11, 0.2);
+        }
+
+        .skip-section .skip-button:hover {
+            background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 8px rgba(245, 158, 11, 0.3);
+        }
+
+        .skip-section .skip-button:active {
+            transform: translateY(0);
+        }
+
+        .skip-description {
+            font-size: 12px;
+            color: var(--text-secondary);
+            line-height: 1.4;
+            margin-top: 6px;
+        }
+
+        .progress-container {
+            margin-top: 16px;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+            overflow: hidden;
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--primary-gradient);
+            border-radius: 4px;
+            transition: width var(--transition-slow);
+            position: relative;
+        }
+
+        .progress-fill::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            animation: shimmer 2s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        .progress-text {
+            margin-top: 8px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            text-align: center;
+        }
+
+        .progress-details {
+            margin-top: 12px;
+            font-size: 12px;
+            color: var(--text-muted);
+            line-height: 1.4;
+        }
+
+        /* Visualization styles */
+        .visualization-container {
+            margin-top: 20px;
+            padding: 20px;
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-color);
+            display: none;
+        }
+
+        .visualization-container.visible {
+            display: block;
+        }
+
+        /* Remove conflicting chart-container style */
+
+        .chart-placeholder {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        .chart-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        @media (max-width: 768px) {
+            .chart-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app animate-fade-in-up">
+        <div class="header">
+            <h1>Rocket.Chat Exporter</h1>
+            <p class="subtitle">Инструмент для экспорта данных из Rocket.Chat</p>
+        </div>
+
+        <div id="main">
+            <div class="cards">
+                <div class="card card-main">
+                <div class="form-group">
+                    <label for="baseUrl">Адрес Rocket.Chat</label>
+                    <input id="baseUrl" type="url" placeholder="https://chat.example.com" autocomplete="url" value="{{ tokens.base_url | e }}">                                                   
+                </div>
+
+                <div class="form-group">
+                    <label for="userId">User ID</label>
+                    <input id="userId" type="text" placeholder="abcdef123456" autocomplete="username" value="{{ tokens.user_id | e }}">                                                          
+                </div>
+
+                <div class="form-group">
+                    <label for="authToken">Auth Token</label>
+                    <input id="authToken" type="password" placeholder="ваш токен" autocomplete="current-password" value="{{ tokens.auth_token | e }}">                                              
+                </div>
+
+
+                <div class="form-group">
+                    <details style="background: var(--bg-tertiary); padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
+                        <summary style="cursor: pointer; font-weight: 600; color: var(--text-primary); margin-bottom: 8px;">
+                            📝 Как получить токены Rocket.Chat
+                        </summary>
+                        <div style="font-size: 14px; line-height: 1.5; color: var(--text-secondary);">
+                            <ol style="margin: 0; padding-left: 20px;">
+                                <li>Откройте <strong>Rocket.Chat</strong> и войдите в систему</li>
+                                <li>Нажмите на свой аватар → <strong>Профиль</strong></li>
+                                <li>Перейдите во вкладку <strong>"Токены для личного доступа"</strong></li>
+                                <li>Введите название токена (например, "Rocket.Chat Exporter")</li>
+                                <li><strong>ВАЖНО:</strong> Включите опцию <em>"Игнорировать двухфакторную авторизацию"</em></li>
+                                <li>Нажмите <strong>Добавить</strong></li>
+                                <li><strong>СКОПИРУЙТЕ</strong> User ID и Token сразу - они показываются только один раз!</li>
+                            </ol>
+                            <div style="margin-top: 12px; padding: 12px; background: rgba(239, 68, 68, 0.1); border-radius: 6px; border-left: 3px solid #ef4444;">
+                                <strong>🚨 ВНИМАНИЕ:</strong> Токен предоставляет полный доступ ко всей вашей переписке и личным данным! Никогда не передавайте его третьим лицам и храните в безопасном месте.
+                            </div>
+                        </div>
+                    </details>
+                </div>
+
+                <div class="button-group">
+                    <button class="btn-secondary" onclick="loadRooms()" id="loadRoomsBtn">
+                        🔍 Сканировать комнаты
+                    </button>
+                    <button class="btn-primary" onclick="startExport()" id="exportBtn" style="display: none;">
+                        📦 Экспортировать выбранные
+                    </button>
+                    <button class="btn-secondary" onclick="loadRooms()" id="refreshBtn" style="display: none;">
+                        🔄 Обновить
+                    </button>
+                </div>
+
+                <div id="roomsContainer" class="rooms-section" style="display: none;">
+                    <div class="rooms-header">
+                        <div class="rooms-count" id="roomsCount">Найдено 0 комнат</div>
+                        <div style="display: flex; gap: 8px;">
+                            <input type="text" id="roomFilter" placeholder="🔍 Фильтр по названию" style="padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); font-size: 14px;">
+                            <button class="btn-secondary" onclick="toggleSelectAll()">
+                                Выбрать все / снять все
+                            </button>
+                        </div>
+                    </div>
+                    <div class="rooms-list" id="roomsList"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div id="skippedRoomsManager" class="skipped-rooms-manager" style="display: none;">
+                    <h3 style="margin: 0 0 16px; font-size: 18px; color: var(--text-primary);">
+                        📋 Пропущенные комнаты
+                    </h3>
+                    <div id="globalSkippedRoomsList" style="margin-bottom: 16px;"></div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn-secondary" onclick="loadSkippedRooms()">
+                            🔄 Обновить список
+                        </button>
+                        <button class="btn-primary" onclick="resumeSelectedSkipped()" id="resumeSkippedBtn" disabled>
+                            ▶️ Возобновить выбранные
+                        </button>
+                    </div>
+                </div>
+
+                <div class="status-panel">
+                    <div class="status-header">
+                        <div class="status-icon queued" id="statusIcon">⚪</div>
+                        <div class="status-content">
+                            <div class="status-title">Текущий статус</div>
+                            <div class="status-text" id="statusText">Нет активных задач</div>
+                        </div>
+                    </div>
+                    <div id="progressContainer" class="progress-container" style="display: none;">
+                        <div class="progress-bar">
+                            <div id="progressFill" class="progress-fill" style="width: 0%;"></div>
+                        </div>
+                        <div id="progressText" class="progress-text">Подготовка...</div>
+                        <div id="progressDetails" class="progress-details"></div>
+                        <div id="skipSection" class="skip-section" style="display: none;">
+                            <button id="skipButton" class="skip-button" onclick="skipCurrentRoom()">
+                                ⏭️ Пропустить эту комнату
+                            </button>
+                            <div class="skip-description">
+                                Комната будет пропущена, но её можно будет докачать инкрементно позже
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div id="jobsLog" class="jobs-container"></div>
+                    <div id="skippedRoomsSection" class="skipped-rooms" style="display: none;">
+                        <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase; font-weight: 600;">
+                            Пропущенные комнаты:
+                        </div>
+                        <div id="skippedRoomsList"></div>
+                    </div>
+                    <div id="downloadSection" style="display: none;" class="download-section">
+                        <div id="downloadContent"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        </div>
+
+    <script>
+        const state = {
+            rooms: [],
+            selected: new Set(),
+            currentJob: null,
+            pollTimer: null,
+            skippedRooms: [],
+            selectedSkipped: new Set(),
+            collapsedSections: new Set(['personal', 'public', 'private', 'alerts']) // По умолчанию все группы свернуты
+        };
+
+        function getCredentials() {
+            return {
+                base_url: document.getElementById('baseUrl').value.trim(),
+                user_id: document.getElementById('userId').value.trim(),
+                auth_token: document.getElementById('authToken').value.trim()
+            };
+        }
+
+        function validateCredentials(creds) {
+            const errors = [];
+
+            if (!creds.base_url) {
+                errors.push('Укажите адрес Rocket.Chat');
+            } else if (!creds.base_url.match(/^https?:\/\//)) {
+                creds.base_url = 'https://' + creds.base_url;
+            }
+
+            if (!creds.user_id) {
+                errors.push('Укажите User ID');
+            } else if (creds.user_id.length < 10) {
+                errors.push('User ID должен содержать минимум 10 символов');
+            }
+
+            if (!creds.auth_token) {
+                errors.push('Укажите Auth Token');
+            } else if (creds.auth_token.length < 20) {
+                errors.push('Auth Token должен содержать минимум 20 символов');
+            }
+
+            return errors;
+        }
+
+        function showValidationErrors(errors) {
+            // Убираем предыдущие ошибки
+            document.querySelectorAll('.error-message').forEach(el => el.remove());
+
+            errors.forEach(error => {
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'error-message';
+                errorDiv.textContent = '⚠ ' + error;
+                errorDiv.style.cssText = `
+                    color: #ef4444;
+                    font-size: 13px;
+                    margin-top: 4px;
+                    animation: fadeInUp 0.3s ease;
+                `;
+
+                // Находим соответствующее поле и добавляем ошибку
+                if (error.includes('адрес')) {
+                    document.getElementById('baseUrl').parentNode.appendChild(errorDiv);
+                } else if (error.includes('User ID')) {
+                    document.getElementById('userId').parentNode.appendChild(errorDiv);
+                } else if (error.includes('Auth Token')) {
+                    document.getElementById('authToken').parentNode.appendChild(errorDiv);
+                }
+            });
+        }
+
+        async function loadRooms() {
+            clearStatus();
+            const creds = getCredentials();
+
+            // Валидация
+            const validationErrors = validateCredentials(creds);
+            if (validationErrors.length > 0) {
+                showValidationErrors(validationErrors);
+                showStatus('Проверьте введенные данные', 'failed');
+                return;
+            }
+
+            setButtonsDisabled(true);
+            showStatus('Подключение к Rocket.Chat...', 'running');
+
+            try {
+                const response = await fetch('/api/rooms', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(creds)
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({}));
+                    throw new Error(errorData.detail || `Ошибка сервера: ${response.status}`);
+                }
+
+                const data = await response.json();
+                state.rooms = data.rooms;
+                state.selected = new Set();
+                state.currentJob = null;  // Сбрасываем текущую задачу
+                renderRooms();
+                showStatus(`Найдено ${data.count} комнат`, 'success');
+
+                // Переключаем кнопки после успешного сканирования
+                switchToExportMode();
+
+                // Очищаем ошибки валидации при успехе
+                document.querySelectorAll('.error-message').forEach(el => el.remove());
+            } catch (err) {
+                showStatus(err.message, 'failed');
+                showValidationErrors([err.message]);
+            } finally {
+                setButtonsDisabled(false);
+            }
+        }
+
+        function renderRooms() {
+            const container = document.getElementById('roomsContainer');
+            const list = document.getElementById('roomsList');
+            const count = document.getElementById('roomsCount');
+            const filterInput = document.getElementById('roomFilter');
+
+            if (state.rooms.length === 0) {
+                container.style.display = 'none';
+                return;
+            }
+            container.style.display = 'block';
+
+            // Фильтрация комнат
+            const filterText = (filterInput.value || '').toLowerCase().trim();
+            const filteredRooms = filterText ?
+                state.rooms.filter(room =>
+                    room.name.toLowerCase().includes(filterText) ||
+                    (room.type || '').toLowerCase().includes(filterText)
+                ) : state.rooms;
+
+            count.textContent = filterText ?
+                `Найдено ${filteredRooms.length} из ${state.rooms.length} комнат` :
+                `Найдено ${state.rooms.length} комнат`;
+
+            list.innerHTML = '';
+
+            // Группируем комнаты по секциям
+            const sections = {
+                'personal': { title: 'Личные сообщения', rooms: [] },
+                'public': { title: 'Публичные каналы', rooms: [] },
+                'private': { title: 'Приватные группы', rooms: [] },
+                'other': { title: 'Другие комнаты', rooms: [] },
+                'alerts': { title: '⚠️ Alerts (не рекомендуется экспортировать)', rooms: [] }
+            };
+
+            filteredRooms.forEach(room => {
+                if (room.has_alert) {
+                    sections.alerts.rooms.push(room);
+                } else if (room.raw_type === 'd') {
+                    sections.personal.rooms.push(room);
+                } else if (room.raw_type === 'c') {
+                    sections.public.rooms.push(room);
+                } else if (room.raw_type === 'p') {
+                    sections.private.rooms.push(room);
+                } else {
+                    sections.other.rooms.push(room);
+                }
+            });
+
+            // Рендерим секции
+            Object.keys(sections).forEach(sectionKey => {
+                const section = sections[sectionKey];
+                // Пропускаем пустые секции, кроме alerts (alerts скрываем всегда если пустые)
+                if (section.rooms.length === 0) return;
+
+                const isCollapsed = state.collapsedSections.has(sectionKey);
+
+                // Заголовок секции с чекбоксом и кнопкой сворачивания
+                const sectionHeader = document.createElement('div');
+                sectionHeader.className = 'room-section-header';
+                sectionHeader.style.cssText = `
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: var(--text-primary);
+                    margin: 20px 0 12px 0;
+                    padding: 8px 20px;
+                    background: var(--bg-tertiary);
+                    border-radius: 8px;
+                    border-left: 4px solid ${sectionKey === 'alerts' ? '#f59e0b' : 'var(--primary-gradient)'};
+                    cursor: pointer;
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                `;
+
+                // Вычисляем, все ли комнаты секции выбраны
+                const allSelected = section.rooms.every(room => state.selected.has(room.id));
+                const someSelected = section.rooms.some(room => state.selected.has(room.id));
+
+                // Чекбокс показываем только для не-alerts групп
+                const showCheckbox = sectionKey !== 'alerts';
+
+                // Специальный заголовок для alerts группы
+                const displayTitle = sectionKey === 'alerts'
+                    ? `⚠️ Alerts<br><small>не рекомендуется экспортировать</small>`
+                    : `${section.title} (${section.rooms.length})`;
+
+                sectionHeader.innerHTML = `
+                    ${showCheckbox ? `<input type="checkbox" class="section-checkbox" ${allSelected ? 'checked' : ''} ${someSelected && !allSelected ? 'indeterminate' : ''} onchange="toggleSection('${sectionKey}')">` : ''}
+                    <span class="section-title">${displayTitle}</span>
+                    <span class="section-toggle">${isCollapsed ? '▶️' : '🔽'}</span>
+                `;
+
+                // Добавляем обработчик клика для сворачивания/разворачивания
+                sectionHeader.addEventListener('click', (e) => {
+                    // Не сворачивать если кликнули на чекбокс
+                    if (e.target.type === 'checkbox') return;
+                    toggleSectionCollapse(sectionKey);
+                });
+
+                list.appendChild(sectionHeader);
+
+                // Контейнер для комнат секции
+                const sectionContainer = document.createElement('div');
+                sectionContainer.className = 'room-section-container';
+                sectionContainer.id = `section-${sectionKey}`;
+                sectionContainer.style.cssText = `
+                    display: ${isCollapsed ? 'none' : 'block'};
+                    margin-left: 20px;
+                `;
+
+                // Комнаты секции
+                section.rooms.forEach((room, index) => {
+                    const item = document.createElement('label');
+                    item.className = `room-item ${sectionKey === 'alerts' ? 'alert-room' : ''}`;
+                    item.style.animationDelay = `${index * 50}ms`;
+
+                    const isDisabled = false;
+                    const checkboxDisabled = isDisabled ? 'disabled' : '';
+
+                    item.innerHTML = `
+                        <input type="checkbox" class="room-checkbox" ${state.selected.has(room.id) ? 'checked' : ''} ${checkboxDisabled} onchange="toggleRoom('${room.id}')">
+                        <div class="room-meta">
+                            <div class="room-name">${escapeHtml(room.name)}</div>
+                            <div class="room-type">${escapeHtml(room.type || 'Комната')}</div>
+                            ${room.unread > 0 ? `<div class="room-stats">Непрочитано: ${room.unread}</div>` : ''}
+                            ${sectionKey === 'alerts' ? '<div class="room-alert-warning" style="color: #f59e0b; font-size: 12px; margin-top: 4px;">⚠️ Не рекомендуется экспортировать</div>' : ''}
+                        </div>
+                    `;
+                    sectionContainer.appendChild(item);
+                });
+
+                list.appendChild(sectionContainer);
+            });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function toggleRoom(id) {
+            // Проверяем, является ли комната alert
+            const room = state.rooms.find(r => r.id === id);
+            if (room && room.has_alert) {
+                // Для alerts требуем подтверждение
+                if (!state.selected.has(id)) {
+                    const confirmed = confirm(`⚠️ Комната "${room.name}" содержит "alert" в названии.
+
+Это может быть автоматическая рассылка уведомлений.
+Экспорт таких комнат не рекомендуется.
+
+Вы уверены, что хотите выбрать эту комнату?`);
+                    if (!confirmed) return;
+                }
+            }
+
+            if (state.selected.has(id)) {
+                state.selected.delete(id);
+            } else {
+                state.selected.add(id);
+            }
+        }
+
+        function toggleSelectAll() {
+            // Не выбираем комнаты с alerts
+            const selectableRooms = state.rooms.filter(room => !room.has_alert);
+            const selectedSelectable = selectableRooms.filter(room => state.selected.has(room.id));
+
+            if (selectedSelectable.length === selectableRooms.length) {
+                // Снимаем все выделения
+                state.selected.clear();
+            } else {
+                // Выбираем все, кроме alerts
+                selectableRooms.forEach(room => state.selected.add(room.id));
+            }
+            renderRooms();
+        }
+
+
+        function toggleSection(sectionKey) {
+            // Для alerts группы чекбокс не показывается, так что функция не должна работать
+            if (sectionKey === 'alerts') return;
+
+            // Находим все видимые комнаты данной секции в DOM
+            const sectionContainer = document.getElementById(`section-${sectionKey}`);
+            if (!sectionContainer) return;
+
+            const roomItems = sectionContainer.querySelectorAll('.room-item');
+            if (roomItems.length === 0) return;
+
+            // Собираем ID видимых комнат данной секции
+            const visibleRoomIds = Array.from(roomItems).map(item => {
+                // Находим чекбокс и получаем ID комнаты из его onchange
+                const checkbox = item.querySelector('.room-checkbox');
+                if (checkbox && checkbox.getAttribute('onchange')) {
+                    const match = checkbox.getAttribute('onchange').match(/toggleRoom\('([^']+)'\)/);
+                    return match ? match[1] : null;
+                }
+                return null;
+            }).filter(id => id !== null);
+
+            if (visibleRoomIds.length === 0) return;
+
+            // Проверяем, все ли видимые комнаты секции выбраны
+            const allSelected = visibleRoomIds.every(roomId => state.selected.has(roomId));
+
+            // Если все выбраны - снимаем выбор со всех видимых, иначе - выбираем все видимые
+            visibleRoomIds.forEach(roomId => {
+                if (allSelected) {
+                    state.selected.delete(roomId);
+                } else {
+                    state.selected.add(roomId);
+                }
+            });
+
+            renderRooms();
+        }
+
+        function toggleSectionCollapse(sectionKey) {
+            if (state.collapsedSections.has(sectionKey)) {
+                state.collapsedSections.delete(sectionKey);
+            } else {
+                state.collapsedSections.add(sectionKey);
+            }
+            renderRooms();
+        }
+
+        async function startExport() {
+            if (state.selected.size === 0) {
+                showStatus('Выберите хотя бы одну комнату', 'failed');
+                return;
+            }
+
+            const creds = getCredentials();
+            const validationErrors = validateCredentials(creds);
+            if (validationErrors.length > 0) {
+                showValidationErrors(validationErrors);
+                showStatus('Проверьте введенные данные', 'failed');
+                return;
+            }
+
+            setButtonsDisabled(true);
+            showStatus('Запуск экспорта...', 'running');
+
+            try {
+                const response = await fetch('/api/export', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...creds, room_ids: Array.from(state.selected) })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({}));
+                    throw new Error(errorData.detail || `Ошибка сервера: ${response.status}`);
+                }
+
+                const data = await response.json();
+                state.currentJob = data.job_id;
+                showStatus(`Экспорт ${state.selected.size} комнат запущен`, 'running');
+
+                // Очищаем ошибки валидации при успехе
+                document.querySelectorAll('.error-message').forEach(el => el.remove());
+                pollJobStatus();
+            } catch (err) {
+                showStatus(err.message, 'failed');
+                showValidationErrors([err.message]);
+                setButtonsDisabled(false);
+            }
+        }
+
+        async function pollJobStatus() {
+            if (!state.currentJob) return;
+
+            // Проверяем, активна ли вкладка
+            if (document.hidden) {
+                // Вкладка неактивна, планируем проверку позже
+                console.log('Вкладка скрыта, проверка статуса экспорта отложена на 5 секунд');
+                state.pollTimer = setTimeout(pollJobStatus, 5000); // Проверяем реже когда вкладка скрыта
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/jobs/${state.currentJob}`);
+                if (!response.ok) throw new Error('Задача не найдена');
+                const job = await response.json();
+                updateJobLog(job);
+
+                // Показываем/скрываем кнопку пропуска
+                const skipButton = document.getElementById('skipButton');
+                if (skipButton) {
+                    if (job.can_skip && job.status === 'running') {
+                        skipButton.style.display = 'inline-flex';
+                        skipButton.disabled = false;
+                    } else {
+                        skipButton.style.display = 'none';
+                        skipButton.disabled = true;
+                    }
+                }
+
+                if (job.status === 'completed') {
+                    showStatus('Экспорт завершён', 'success');
+                    if (skipButton) skipButton.style.display = 'none';
+
+                    // Всегда показываем кнопку скачивания общего архива
+                    const link = document.createElement('a');
+                    link.href = '/api/downloads/exports';
+                    link.textContent = 'Cкачать архив';
+                    link.className = 'download-link';
+                    link.target = '_blank';
+                    const log = document.getElementById('jobsLog');
+                    const wrapper = document.createElement('div');
+                    wrapper.style.marginTop = '12px';
+                    wrapper.appendChild(link);
+                    log.appendChild(wrapper);
+
+                    state.currentJob = null;
+                    setButtonsDisabled(false);
+                } else if (job.status === 'failed') {
+                    showStatus(job.message || 'Ошибка экспорта', 'failed');
+                    if (skipButton) skipButton.style.display = 'none';
+                    state.currentJob = null;
+                    setButtonsDisabled(false);
+                } else {
+                    const statusMessage = job.message || 'Выполняется…';
+                    const fullMessage = document.hidden ?
+                        `${statusMessage} (экспорт продолжается в фоне)` :
+                        statusMessage;
+                    showStatus(fullMessage, 'running');
+                    state.pollTimer = setTimeout(pollJobStatus, 2000); // Обновляем чаще для плавной визуализации
+                }
+            } catch (err) {
+                showStatus(err.message, 'failed');
+                state.currentJob = null;
+                setButtonsDisabled(false);
+            }
+        }
+
+        function updateJobLog(job) {
+            const log = document.getElementById('jobsLog');
+            const downloadSection = document.getElementById('downloadSection');
+            const downloadContent = document.getElementById('downloadContent');
+            const progressContainer = document.getElementById('progressContainer');
+            const progressFill = document.getElementById('progressFill');
+            const progressText = document.getElementById('progressText');
+            const progressDetails = document.getElementById('progressDetails');
+            const skipSection = document.getElementById('skipSection');
+            const skippedRoomsSection = document.getElementById('skippedRoomsSection');
+            const skippedRoomsList = document.getElementById('skippedRoomsList');
+            // Обновляем прогресс-бар
+            if (progressContainer && progressFill && progressText && progressDetails && job.progress && job.status === 'running') {
+                progressContainer.style.display = 'block';
+                progressFill.style.width = `${job.progress.percentage || 0}%`;
+
+                // Показываем название текущей комнаты
+                const currentRoomName = job.current_room ? job.current_room.name : (job.progress ? job.progress.current_room : null);
+                if (currentRoomName) {
+                    progressText.textContent = currentRoomName;
+                } else {
+                    progressText.textContent = 'Подготовка экспорта...';
+                }
+
+                // Показываем детали загрузки (что именно скачивается)
+                progressDetails.textContent = job.progress.status_detail || 'Подготовка...';
+            } else if (progressContainer) {
+                progressContainer.style.display = 'none';
+            }
+
+            // Показываем/скрываем кнопку пропуска
+            if (skipSection) {
+                if (job.can_skip && job.status === 'running') {
+                    skipSection.style.display = 'block';
+                } else {
+                    skipSection.style.display = 'none';
+                }
+            }
+
+            // Показываем пропущенные комнаты
+            if (skippedRoomsSection && skippedRoomsList && job.skipped_rooms && job.skipped_rooms.length > 0) {
+                skippedRoomsSection.style.display = 'block';
+                skippedRoomsList.innerHTML = job.skipped_rooms.map(room => `
+                    <div class="skipped-room">
+                        <div class="skipped-room-name">${escapeHtml(room.name || room)}</div>
+                        <div class="skipped-room-time">${room.skipped_at ? new Date(room.skipped_at).toLocaleString('ru-RU') : 'Пропущена'}</div>
+                    </div>
+                `).join('');
+            } else if (skippedRoomsSection) {
+                skippedRoomsSection.style.display = 'none';
+            }
+
+            if (!job.rooms || job.rooms.length === 0) {
+                log.innerHTML = '';
+                if (job.skipped_rooms && job.skipped_rooms.length > 0) {
+                    log.innerHTML = '<div style="color: #f59e0b; font-size: 14px; margin-bottom: 12px;">' +
+                        '⏭️ Пропущенные комнаты: ' + job.skipped_rooms.map(r => r.name || r).join(', ') +
+                        '<br><small>Их можно докачать позже с помощью инкрементального экспорта</small></div>';
+                }
+                downloadSection.style.display = 'none';
+                return;
+            }
+
+            let html = '<table class="jobs-table"><thead><tr><th>Комната</th><th>Статистика</th></tr></thead><tbody>';
+            job.rooms.forEach(room => {
+                html += `
+                    <tr>
+                        <td><div class="job-room-name">${escapeHtml(room.room)}</div></td>
+                        <td>
+                            <div class="job-stats">
+                                <div class="job-stat">💬 ${room.messages || 0}</div>
+                                <div class="job-stat">📎 ${room.files || 0}</div>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            });
+            html += '</tbody></table>';
+            log.innerHTML = html;
+
+            // Показать секцию загрузки если задача завершена
+            if (job.status === 'completed' && job.download_path) {
+                downloadContent.innerHTML = `
+                    <div style="text-align: center;">
+                        <p style="margin-bottom: 16px; color: var(--text-secondary);">
+                            Экспорт завершен! Скачайте архив с данными:
+                        </p>
+                        <a href="/api/jobs/${job.id}/download" class="download-link" download>
+                            Скачать архив экспорта
+                        </a>
+                    </div>
+                `;
+                downloadSection.style.display = 'block';
+            } else {
+                downloadSection.style.display = 'none';
+            }
+        }
+
+        // Плавающий статус экспорта
+        function updateExportStatus(text, status) {
+            let statusEl = document.querySelector('.export-status');
+            if (!statusEl && state.currentJob) {
+                statusEl = document.createElement('div');
+                statusEl.className = 'export-status';
+                document.body.appendChild(statusEl);
+            }
+
+            if (statusEl) {
+                if (state.currentJob) {
+                    statusEl.className = `export-status ${status}`;
+                    statusEl.textContent = text;
+                    statusEl.style.display = 'block';
+                } else {
+                    statusEl.style.display = 'none';
+                }
+            }
+        }
+
+        function showStatus(text, status = 'running') {
+            const statusEl = document.getElementById('statusText');
+            const statusIcon = document.getElementById('statusIcon');
+
+            if (statusEl) {
+                statusEl.textContent = text;
+                statusEl.className = 'status-text';
+            }
+
+            const statusConfig = {
+                running: { icon: '⏳', class: 'running' },
+                success: { icon: '✅', class: 'success' },
+                failed: { icon: '❌', class: 'failed' },
+                queued: { icon: '⚪', class: 'queued' }
+            };
+
+            const config = statusConfig[status] || statusConfig.queued;
+            if (statusIcon) {
+                statusIcon.textContent = config.icon;
+                statusIcon.className = `status-icon ${config.class}`;
+            }
+
+            // Обновляем плавающий статус экспорта
+            updateExportStatus(text, status);
+        }
+
+        function clearStatus() {
+            showStatus('Нет активных задач', 'queued');
+            const jobsLogEl = document.getElementById('jobsLog');
+            if (jobsLogEl) jobsLogEl.innerHTML = '';
+            // Обновляем список пропущенных комнат
+            loadSkippedRooms();
+        }
+
+        async function skipCurrentRoom() {
+            if (!state.currentJob) {
+                showStatus('Нет активной задачи для пропуска', 'failed');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/jobs/${state.currentJob}/skip`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => ({}));
+                    throw new Error(error.detail || 'Не удалось пропустить комнату');
+                }
+
+                const result = await response.json();
+                showStatus(result.message, 'running');
+
+                // Скрываем кнопку пропуска
+                const skipSectionEl = document.getElementById('skipSection');
+                if (skipSectionEl) skipSectionEl.style.display = 'none';
+
+            } catch (err) {
+                showStatus(err.message, 'failed');
+            }
+        }
+
+        function switchToExportMode() {
+            const loadBtn = document.getElementById('loadRoomsBtn');
+            const exportBtn = document.getElementById('exportBtn');
+            const refreshBtn = document.getElementById('refreshBtn');
+
+            // Скрываем кнопку сканирования, показываем кнопки экспорта и обновления
+            if (loadBtn) loadBtn.style.display = 'none';
+            if (exportBtn) exportBtn.style.display = 'inline-flex';
+            if (refreshBtn) refreshBtn.style.display = 'inline-flex';
+        }
+
+        function setButtonsDisabled(disabled) {
+            const loadBtn = document.getElementById('loadRoomsBtn');
+            const exportBtn = document.getElementById('exportBtn');
+            const refreshBtn = document.getElementById('refreshBtn');
+
+            // Блокируем кнопки во время операций
+            if (loadBtn) loadBtn.disabled = disabled;
+            if (exportBtn) exportBtn.disabled = disabled || state.rooms.length === 0;
+            if (refreshBtn) refreshBtn.disabled = disabled;
+
+            // Добавляем/убираем класс загрузки
+            if (disabled) {
+                if (loadBtn) loadBtn.classList.add('btn-loading');
+                if (exportBtn) exportBtn.classList.add('btn-loading');
+                if (refreshBtn) refreshBtn.classList.add('btn-loading');
+            } else {
+                if (loadBtn) loadBtn.classList.remove('btn-loading');
+                if (exportBtn) exportBtn.classList.remove('btn-loading');
+                if (refreshBtn) refreshBtn.classList.remove('btn-loading');
+            }
+        }
+
+        // Добавляем анимацию появления элементов
+        function animateIn(element) {
+            if (!element) return;
+
+            element.style.opacity = '0';
+            element.style.transform = 'translateY(20px)';
+            element.style.transition = 'all 0.6s ease';
+
+            requestAnimationFrame(() => {
+                element.style.opacity = '1';
+                element.style.transform = 'translateY(0)';
+            });
+        }
+
+
+        async function loadSkippedRooms() {
+            try {
+                const response = await fetch('/api/skipped');
+                if (!response.ok) throw new Error('Не удалось загрузить пропущенные комнаты');
+
+                const data = await response.json();
+                state.skippedRooms = data.skipped_rooms || [];
+                renderSkippedRooms();
+
+                const manager = document.getElementById('skippedRoomsManager');
+                manager.style.display = state.skippedRooms.length > 0 ? 'block' : 'none';
+
+            } catch (err) {
+                console.error('Ошибка загрузки пропущенных комнат:', err);
+            }
+        }
+
+        function renderSkippedRooms() {
+            const container = document.getElementById('globalSkippedRoomsList');
+
+            if (state.skippedRooms.length === 0) {
+                container.innerHTML = '<div style="color: var(--text-secondary); font-style: italic;">Нет пропущенных комнат</div>';
+                return;
+            }
+
+            container.innerHTML = state.skippedRooms.map(room => `
+                <div class="skipped-room-item">
+                    <input type="checkbox" class="skipped-room-checkbox"
+                           ${state.selectedSkipped.has(room.id) ? 'checked' : ''}
+                           onchange="toggleSkippedRoom('${room.id}')">
+                    <div class="skipped-room-info">
+                        <div class="skipped-room-title">${escapeHtml(room.name)}</div>
+                        <div class="skipped-room-meta">
+                            Пропущена ${new Date(room.skipped_at).toLocaleString('ru-RU')}
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            updateResumeButton();
+        }
+
+        function toggleSkippedRoom(roomId) {
+            if (state.selectedSkipped.has(roomId)) {
+                state.selectedSkipped.delete(roomId);
+            } else {
+                state.selectedSkipped.add(roomId);
+            }
+            updateResumeButton();
+        }
+
+        function updateResumeButton() {
+            const resumeBtn = document.getElementById('resumeSkippedBtn');
+            resumeBtn.disabled = state.selectedSkipped.size === 0;
+        }
+
+        async function resumeSelectedSkipped() {
+            if (state.selectedSkipped.size === 0) return;
+
+            const resumeBtn = document.getElementById('resumeSkippedBtn');
+            resumeBtn.disabled = true;
+            resumeBtn.textContent = '⏳ Возобновление...';
+
+            try {
+                const response = await fetch('/api/resume-skipped', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        base_url: document.getElementById('baseUrl').value.trim(),
+                        user_id: document.getElementById('userId').value.trim(),
+                        auth_token: document.getElementById('authToken').value.trim(),
+                        room_ids: Array.from(state.selectedSkipped)
+                    })
+                });
+
+                if (!response.ok) {
+                    const error = await response.json().catch(() => ({}));
+                    const detail = error.detail;
+                    const msg = Array.isArray(detail) ? detail.map(d => d.msg || d.message || JSON.stringify(d)).join('; ') : (detail || 'Не удалось возобновить экспорт');
+                    throw new Error(msg);
+                }
+
+                const result = await response.json();
+                showStatus(`Возобновлен экспорт: ${result.message}`, 'success');
+
+                // Очищаем выбранные и обновляем список
+                state.selectedSkipped.clear();
+                await loadSkippedRooms();
+
+                // Начинаем отслеживать новую задачу
+                state.currentJob = result.job_id;
+                pollJobStatus();
+
+            } catch (err) {
+                showStatus(err.message, 'failed');
+            } finally {
+                resumeBtn.disabled = false;
+                resumeBtn.textContent = '▶️ Возобновить выбранные';
+            }
+        }
+
+        // Автозагрузка токенов из файла .tokens
+        async function loadTokensFromFile() {
+            // Проверяем, заполнены ли поля уже (server-side rendering)
+            const baseUrlField = document.getElementById('baseUrl');
+            const userIdField = document.getElementById('userId');
+            const authTokenField = document.getElementById('authToken');
+
+            if (baseUrlField.value && userIdField.value && authTokenField.value) {
+                console.log('✅ Токены уже загружены server-side');
+                return;
+            }
+
+            // Fallback: загрузка через API
+            try {
+                console.log('🔄 Загрузка токенов из API...');
+                console.log('🌐 Текущий origin:', window.location.origin);
+
+                const response = await fetch('/api/load-tokens');
+                console.log('📡 Ответ API:', response.status, response.statusText);
+
+                if (response.ok) {
+                    const tokens = await response.json();
+                    console.log('📋 Получены токены:', tokens);
+
+                    if (tokens.base_url && !baseUrlField.value) {
+                        baseUrlField.value = tokens.base_url;
+                        console.log('✅ Установлен base_url:', tokens.base_url);
+                    }
+                    if (tokens.user_id && !userIdField.value) {
+                        userIdField.value = tokens.user_id;
+                        console.log('✅ Установлен user_id');
+                    }
+                    if (tokens.auth_token && !authTokenField.value) {
+                        authTokenField.value = tokens.auth_token;
+                        console.log('✅ Установлен auth_token');
+                    }
+                } else {
+                    console.error('❌ Ошибка API:', response.status, response.statusText);
+                }
+            } catch (err) {
+                console.error('❌ Ошибка загрузки токенов:', err);
+            }
+        }
+
+        // Инициализация анимаций при загрузке
+        document.addEventListener('DOMContentLoaded', () => {
+            const cards = document.querySelectorAll('.card');
+            cards.forEach((card, index) => {
+                card.style.opacity = '0';
+                card.style.transform = 'translateY(20px)';
+                setTimeout(() => animateIn(card), index * 150);
+            });
+
+            // Обработчик фильтра комнат
+            const roomFilter = document.getElementById('roomFilter');
+            roomFilter.addEventListener('input', () => {
+                renderRooms();
+            });
+
+            // Загружаем токены и пропущенные комнаты при старте
+            loadTokensFromFile();
+            loadSkippedRooms();
+
+            // Обработчики для непрерывной работы экспорта при переключении вкладок
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden && state.currentJob && !state.pollTimer) {
+                    // Вкладка стала активной и есть активный экспорт - возобновляем polling
+                    console.log('Вкладка стала активной, возобновляем проверку статуса экспорта');
+                    pollJobStatus();
+                } else if (document.hidden && state.currentJob) {
+                    console.log('Вкладка скрыта, экспорт продолжается в фоне');
+                }
+            });
+
+            // Предупреждение при попытке закрыть вкладку во время экспорта
+            window.addEventListener('beforeunload', (e) => {
+                if (state.currentJob) {
+                    e.preventDefault();
+                    e.returnValue = 'Экспорт ещё не завершён. Вы уверены, что хотите закрыть страницу?';
+                    return e.returnValue;
+                }
+            });
+
+
+        });
+    </script>
+</body>
+</html>
+

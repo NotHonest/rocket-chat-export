@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.venv/
+
+# Exports data
+exports/
+
+# Tokens / secrets
+.tokens
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# Tests output
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Claude
+.claude/
