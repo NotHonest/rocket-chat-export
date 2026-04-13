@@ -30,7 +30,7 @@ def format_timestamp(ts):
     try:
         dt = datetime.fromisoformat(ts.replace('Z', '+00:00'))
         return dt.strftime('%d.%m.%Y %H:%M:%S')
-    except:
+    except Exception:
         return ts
 
 def format_timestamp_short(ts):
@@ -38,7 +38,7 @@ def format_timestamp_short(ts):
     try:
         dt = datetime.fromisoformat(ts.replace('Z', '+00:00'))
         return dt.strftime('%d.%m.%Y %H:%M')
-    except:
+    except Exception:
         return ts
 
 def escape_html(text):
@@ -51,13 +51,13 @@ def escape_html(text):
             .replace('"', '&quot;')
             .replace("'", '&#39;'))
 
-def _detect_file_type(file_path_str: str) -> Optional[str]:
+def _detect_file_type(file_path_str: str, output_dir: Optional[Path] = None) -> Optional[str]:
     """Detect real file type by magic bytes. Returns 'image', 'video', or None."""
     try:
         # Resolve relative to output dir
         p = Path(file_path_str)
-        if not p.is_absolute() and _OUTPUT_DIR:
-            p = Path(_OUTPUT_DIR) / p
+        if not p.is_absolute() and output_dir:
+            p = Path(output_dir) / p
         if not p.exists():
             return None
         with open(p, 'rb') as f:
@@ -137,7 +137,7 @@ def resolve_local_file_url(candidate_names, files_dir, file_lookup=None, file_id
     def _make_relative(path):
         """Вернуть путь относительно output_dir (HTML-файла)."""
         resolved = path.resolve()
-        effective_dir = output_dir or _OUTPUT_DIR
+        effective_dir = output_dir
         if effective_dir:
             try:
                 return str(resolved.relative_to(effective_dir)).replace("\\", "/")
@@ -375,7 +375,6 @@ EMOJI_SHORTCODE_MAP = {
 EMOJI_ALIAS_MAP: Dict[str, str] = {}
 
 CUSTOM_EMOJI_LOOKUP: Dict[str, str] = {}
-_OUTPUT_DIR: Optional[Path] = None  # set by create_html, used by resolve_local_file_url
 emoji_lib = None  # lazy-loaded third-party helper
 
 
@@ -841,7 +840,7 @@ def describe_message_link(url: Optional[str]) -> str:
     return "Сообщение"
 
 
-def render_quote_cards(raw_attachments, files_dir=None, base_url=None, file_lookup=None):
+def render_quote_cards(raw_attachments, files_dir=None, base_url=None, file_lookup=None, output_dir=None):
     cards_html: List[str] = []
     used_file_ids: Set[str] = set()
     used_names: Set[str] = set()
@@ -851,7 +850,7 @@ def render_quote_cards(raw_attachments, files_dir=None, base_url=None, file_look
         if not isinstance(att, dict) or not att.get('message_link'):
             continue
         quote_links.add(att.get('message_link'))
-        card_html, ids, names = render_single_quote_card(att, files_dir, base_url, file_lookup)
+        card_html, ids, names = render_single_quote_card(att, files_dir, base_url, file_lookup, output_dir=output_dir)
         if card_html:
             cards_html.append(card_html)
             used_file_ids.update(ids)
@@ -859,7 +858,7 @@ def render_quote_cards(raw_attachments, files_dir=None, base_url=None, file_look
     return ''.join(cards_html), used_file_ids, used_names, quote_links
 
 
-def render_single_quote_card(att, files_dir=None, base_url=None, file_lookup=None) -> Tuple[str, Set[str], Set[str]]:
+def render_single_quote_card(att, files_dir=None, base_url=None, file_lookup=None, output_dir=None) -> Tuple[str, Set[str], Set[str]]:
     used_file_ids: Set[str] = set()
     used_names: Set[str] = set()
 
@@ -888,7 +887,7 @@ def render_single_quote_card(att, files_dir=None, base_url=None, file_lookup=Non
         has_media = has_media or item.get('file_id') or item.get('_id')
         if has_media:
             media_html_parts.append(
-                create_attachment_html(item, files_dir, base_url=base_url, file_lookup=file_lookup, is_reply=True)
+                create_attachment_html(item, files_dir, base_url=base_url, file_lookup=file_lookup, is_reply=True, output_dir=output_dir)
             )
             identifier = item.get('file_id') or item.get('_id')
             if identifier:
@@ -1014,7 +1013,7 @@ def build_custom_emoji_lookup(custom_map: Optional[Dict[str, str]], base_dir_pat
     return lookup
 
 
-def create_reply_html(msg, files_dir=None, base_url=None, file_lookup=None, get_avatar_url=None):
+def create_reply_html(msg, files_dir=None, base_url=None, file_lookup=None, get_avatar_url=None, output_dir=None):
     """Создать HTML для реплая"""
     user_info = msg.get('u') or {}
     username = user_info.get('username', 'Unknown')
@@ -1060,7 +1059,8 @@ def create_reply_html(msg, files_dir=None, base_url=None, file_lookup=None, get_
                 files_dir,
                 base_url=base_url,
                 file_lookup=file_lookup,
-                is_reply=True
+                is_reply=True,
+                output_dir=output_dir
             )
         html += '</div>'
 
@@ -1141,7 +1141,12 @@ def parse_md_item(item, is_big_emoji=False):
         # Если текст пуст, использовать URL
         if not label_text or label_text.strip() == '':
             label_text = escape_html(src[:50]) if len(src) > 50 else escape_html(src)
-        
+
+        # Защита от javascript: и data: XSS
+        src_lower = src.strip().lower()
+        if src_lower.startswith(('javascript:', 'data:', 'vbscript:')):
+            return f'<span style="color: #667eea;">{label_text}</span>'
+
         return f'<a href="{escape_html(src)}" target="_blank" style="color: #667eea; text-decoration: underline; font-weight: 500; cursor: pointer;">{label_text}</a>'
     
     elif item_type == 'EMOJI':
@@ -1319,7 +1324,7 @@ def parse_markdown_to_html(md_array):
     
     return html
 
-def create_attachment_html(att, files_dir=None, base_url=None, file_lookup=None, is_reply=False):
+def create_attachment_html(att, files_dir=None, base_url=None, file_lookup=None, is_reply=False, output_dir=None):
     """Создать HTML для вложения с поддержкой локальных файлов и изображений"""
     if not isinstance(att, dict):
         return ""
@@ -1335,7 +1340,7 @@ def create_attachment_html(att, files_dir=None, base_url=None, file_lookup=None,
     
     referenced_url = next((att.get(field) for field in ('image_url', 'title_link', 'url') if att.get(field)), None)
     file_id = parse_file_id_from_url(referenced_url)
-    local_url = resolve_local_file_url(candidate_names, files_dir, file_lookup=file_lookup, file_id=file_id)
+    local_url = resolve_local_file_url(candidate_names, files_dir, file_lookup=file_lookup, file_id=file_id, output_dir=output_dir)
     remote_url = None
     if referenced_url:
         if isinstance(referenced_url, str) and referenced_url.startswith('//') and base_url:
@@ -1385,7 +1390,7 @@ def create_attachment_html(att, files_dir=None, base_url=None, file_lookup=None,
             is_image = True
         # Detect mismatched extension by reading file magic bytes
         if is_image and not is_video:
-            real_type = _detect_file_type(local_url)
+            real_type = _detect_file_type(local_url, output_dir=output_dir)
             if real_type == 'video':
                 is_image = False
                 is_video = True
@@ -1517,8 +1522,6 @@ def create_html(data, output_file='export_viewer.html', files_dir=None, base_dir
     avatar_map = meta.get('avatars', {}) or {}
     base_dir_path = Path(base_dir) if base_dir else (files_base.parent if files_base else None)
     output_dir = Path(output_file).resolve().parent
-    global _OUTPUT_DIR
-    _OUTPUT_DIR = output_dir
     custom_emoji_lookup = build_custom_emoji_lookup(meta.get('custom_emojis'), base_dir_path, files_base, output_dir)
     set_custom_emoji_lookup(custom_emoji_lookup)
 
@@ -1758,7 +1761,8 @@ def create_html(data, output_file='export_viewer.html', files_dir=None, base_dir
                 msg.get('attachments'),
                 files_dir,
                 base_url=base_url,
-                file_lookup=file_lookup
+                file_lookup=file_lookup,
+                output_dir=output_dir
             )
             attachments = collect_message_attachments(msg)
             system_info = render_system_message(msg, user_display_lookup)
@@ -1815,7 +1819,7 @@ def create_html(data, output_file='export_viewer.html', files_dir=None, base_dir
             if attachments:
                 html_content += '            <div class="attachments">\n'
                 for att in attachments:
-                    html_content += create_attachment_html(att, files_dir, base_url=base_url, file_lookup=file_lookup)
+                    html_content += create_attachment_html(att, files_dir, base_url=base_url, file_lookup=file_lookup, output_dir=output_dir)
                     html_content += '\n'
                 html_content += '            </div>\n'
 
@@ -1829,7 +1833,8 @@ def create_html(data, output_file='export_viewer.html', files_dir=None, base_dir
                         files_dir,
                         base_url=base_url,
                         file_lookup=file_lookup,
-                        get_avatar_url=resolve_avatar
+                        get_avatar_url=resolve_avatar,
+                        output_dir=output_dir
                     )
                     html_content += '\n'
                 html_content += '                </div>\n            </div>\n'

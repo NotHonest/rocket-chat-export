@@ -45,12 +45,12 @@ def _read_tokens() -> dict:
 # FastAPI приложение
 app = FastAPI(title="Rocket.Chat Exporter", version="2.0.0")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
-templates.env.autoescape = False
+templates.env.autoescape = True
 templates.env.cache = None  # disable template cache to avoid unhashable dict error
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:8000", "http://127.0.0.1:8000"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -104,10 +104,18 @@ async def index(request: Request):
 async def load_tokens():
     """Загрузка токенов из файла .tokens"""
     tokens = _read_tokens()
+    auth_token = tokens.get('auth_token', '')
+    # Маскируем токен — показываем только первые/последние 4 символа
+    if len(auth_token) > 12:
+        masked_token = auth_token[:4] + '*' * (len(auth_token) - 8) + auth_token[-4:]
+    else:
+        masked_token = '*' * len(auth_token) if auth_token else ''
     return {
         "base_url": tokens.get('base_url', ''),
         "user_id": tokens.get('user_id', ''),
-        "auth_token": tokens.get('auth_token', '')
+        "auth_token": auth_token,
+        "auth_token_masked": masked_token,
+        "has_tokens": bool(auth_token)
     }
 
 

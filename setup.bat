@@ -317,4 +317,4 @@ echo   -----------------------------------------------------------
 echo.
 
 cd /d "%SCRIPT_DIR%"
-uvicorn webapp.main:app --reload --host 127.0.0.1 --port 8000
+call "%VENV_DIR%\Scripts\uvicorn.exe" webapp.main:app --reload --host 127.0.0.1 --port 8000

@@ -269,7 +269,11 @@ def download_custom_emojis(run_dir: Path) -> Dict[str, str]:
     else:
         print(f"  ℹ Кеш кастомных эмодзи актуален ({len(list(emoji_dir.iterdir()))} файлов)")
 
-    rel_base = os.path.relpath(emoji_dir, run_dir)
+    try:
+        rel_base = os.path.relpath(emoji_dir, run_dir)
+    except ValueError:
+        # Разные диски на Windows (e.g. C: vs D:)
+        rel_base = str(emoji_dir)
     emoji_map: Dict[str, str] = {}
 
     for emoji in all_emojis:
@@ -910,10 +914,14 @@ def get_incremental_messages(room_id: str, room_type: str, room_name: str, since
 
                 elif response.status_code == 429:
                     reset_time = int(response.headers.get('x-ratelimit-reset', 0))
-                    wait_time = max(1, (reset_time - int(time.time() * 1000)) // 1000)
+                    if reset_time > 0:
+                        wait_time = max(1, (reset_time - int(time.time() * 1000)) // 1000)
+                    else:
+                        wait_time = min(30, 2 ** retries)  # exponential backoff fallback
                     print(f"\n  ⏳ Rate limited! Ожидание {wait_time} сек...")
                     time.sleep(wait_time + 1)
-                    retries += 1
+                    # Не увеличиваем retries — rate limit не ошибка
+                    continue
                 else:
                     print(f"\n  ✗ Ошибка {response.status_code}")
                     return all_messages
@@ -1087,9 +1095,14 @@ def get_all_files(room_id: str, room_type: str, room_name: str) -> List[Dict]:
 
             elif response.status_code == 429:
                 reset_time = int(response.headers.get('x-ratelimit-reset', 0))
-                wait_time = max(1, (reset_time - int(time.time() * 1000)) // 1000)
+                if reset_time > 0:
+                    wait_time = max(1, (reset_time - int(time.time() * 1000)) // 1000)
+                else:
+                    wait_time = 5
                 print(f"\n  ⏳ Rate limited! Ожидание {wait_time} сек...")
                 time.sleep(wait_time + 1)
+                # Не увеличиваем offset — повторяем тот же запрос
+                continue
             else:
                 print(f"\n  ⚠ Ошибка {response.status_code}")
                 return all_files
@@ -1119,6 +1132,12 @@ def _download_file_task(idx: int, file_info: Dict, files_dir: Path,
     if not file_url:
         return idx, False, f"  ⚠ {idx}: {filename} - нет URL"
 
+    # Проверяем, не скачан ли файл ранее
+    existing_path = files_dir / filename
+    if existing_path.exists() and existing_path.stat().st_size > 0:
+        file_size = existing_path.stat().st_size / 1024
+        return idx, True, f"  ✓ {idx}: {filename[:50]} ({file_size:.1f} KB) [кеш]"
+
     full_url = _build_file_url(file_info, filename, base_url)
 
     retries = 0
@@ -1129,7 +1148,8 @@ def _download_file_task(idx: int, file_info: Dict, files_dir: Path,
                 full_url,
                 headers=headers,
                 timeout=30,
-                verify=True
+                verify=True,
+                stream=True
             )
 
             if response.status_code == 200:
@@ -1147,10 +1167,13 @@ def _download_file_task(idx: int, file_info: Dict, files_dir: Path,
                         if guessed_type.split('/')[0] != content_type.split('/')[0]:
                             filename = os.path.splitext(filename)[0] + expected_ext
                 file_path = files_dir / filename
+                file_size = 0
                 with open(file_path, 'wb') as f:
-                    f.write(response.content)
-                file_size = len(response.content) / 1024
-                return idx, True, f"  ✓ {idx}: {filename[:50]} ({file_size:.1f} KB)"
+                    for chunk in response.iter_content(chunk_size=8192):
+                        f.write(chunk)
+                        file_size += len(chunk)
+                file_size_kb = file_size / 1024
+                return idx, True, f"  ✓ {idx}: {filename[:50]} ({file_size_kb:.1f} KB)"
 
             if response.status_code == 404:
                 return idx, False, f"  ⚠ {idx}: {filename} - не найден (404)"
@@ -1159,7 +1182,7 @@ def _download_file_task(idx: int, file_info: Dict, files_dir: Path,
             if response.status_code == 429:
                 wait_time = max(1, retries + 1)
                 time.sleep(wait_time)
-                retries += 1
+                # Rate limit — не считаем как retry
                 continue
             return idx, False, f"  ⚠ {idx}: {filename} - ошибка {response.status_code}"
 
@@ -1699,16 +1722,15 @@ def build_exports_index():
             search_fields.extend(usernames)
         search_text = " ".join(str(v).lower() for v in search_fields if v)
         
-        # Собрать текст сообщений для глобального поиска
+        # Собрать текст сообщений для глобального поиска (ограничено для экономии памяти)
         messages = data.get("messages", [])
         message_texts = []
-        # Индексируем все сообщения (или ограничиваем последними 500 для производительности)
-        indexed_messages = messages[-500:] if len(messages) > 500 else messages
+        # Индексируем последние 200 сообщений — достаточно для поиска, не перегружает память
+        indexed_messages = messages[-200:] if len(messages) > 200 else messages
         for msg in indexed_messages:
             msg_text = msg.get("msg", "")
             if msg_text:
-                message_texts.append(msg_text.lower())
-            # Также индексируем авторов (username + имя) для поиска по автору
+                message_texts.append(msg_text.lower()[:200])  # обрезаем длинные сообщения
             u = msg.get("u") or {}
             uname = u.get("username", "")
             fname = u.get("name", "")
@@ -1717,6 +1739,8 @@ def build_exports_index():
             if fname:
                 message_texts.append(fname.lower())
         messages_content = " ".join(message_texts)
+        # Освобождаем память — messages больше не нужен для записи в entries
+        del messages
 
         # Последнее сообщение для превью в сайдбаре
         last_msg_preview = ""

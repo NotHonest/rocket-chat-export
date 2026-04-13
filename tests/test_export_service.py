@@ -111,27 +111,15 @@ class TestExportService:
         assert stats["total_messages"] == 0
         assert stats["total_files"] == 0
 
-    def test_schedule_export_validation(self, export_service, mock_credentials):
-        """Test export scheduling validation"""
-        from datetime import datetime, timedelta
+    def test_skip_current_room_no_job(self, export_service):
+        """Test skipping room for non-existent job"""
+        assert export_service.skip_current_room("nonexistent") is False
 
-        past_time = (datetime.now() - timedelta(hours=1)).isoformat()
-
-        with pytest.raises(ValueError, match="Время планирования должно быть в будущем"):
-            export_service.schedule_export(mock_credentials, ["room1"], past_time)
-
-    def test_schedule_export_success(self, export_service, mock_credentials):
-        """Test successful export scheduling"""
-        from datetime import datetime, timedelta
-
-        future_time = (datetime.now() + timedelta(hours=1)).isoformat()
-
-        schedule_id = export_service.schedule_export(
-            mock_credentials, ["room1"], future_time, "daily"
-        )
-
-        assert schedule_id is not None
-        assert isinstance(schedule_id, str)
+    def test_delete_export_path_traversal(self, export_service):
+        """Test that path traversal is rejected"""
+        assert export_service.delete_export("../etc/passwd") is False
+        assert export_service.delete_export("export_test/../../etc") is False
+        assert export_service.delete_export("not_export_prefix") is False
 
 
 if __name__ == "__main__":

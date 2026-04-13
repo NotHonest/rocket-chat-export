@@ -8,9 +8,10 @@
 
 ```bash
 # macOS / Linux
+chmod +x setup.sh
 ./setup.sh
 
-# Windows
+# Windows (PowerShell или cmd)
 setup.bat
 ```
 
@@ -142,6 +143,6 @@ requirements.txt       # Python-зависимости
 
 ## Требования
 
-- **Docker** (рекомендуется) или **Python 3.11+**
+- **Docker** ([скачать](https://docs.docker.com/desktop/)) (рекомендуется) или **Python 3.11+** ([скачать](https://www.python.org/downloads/))
 - Rocket.Chat с включённым API
 - Персональный токен доступа (Personal Access Token)
