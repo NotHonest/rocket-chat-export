@@ -2518,5 +2518,168 @@ def main():
     create_html(data, output_file, files_dir, base_dir_for_html)
     print(f"\n✨ Open {output_file} in browser\n")
 
+def create_markdown(data: Dict, output_file: str, files_dir: Optional[str] = None):
+    """Convert export JSON data to a Markdown file."""
+    room = data.get('room', {})
+    messages = data.get('messages', [])
+    room_name = room.get('name', 'Unknown')
+    room_type = room.get('type_name', room.get('type', ''))
+    stats = data.get('statistics', {})
+    date_range = stats.get('date_range', {})
+
+    # Separate main messages from thread replies
+    main_messages = [m for m in messages if not m.get('tmid')]
+    thread_map: Dict[str, List[Dict]] = {}
+    for m in messages:
+        tmid = m.get('tmid')
+        if tmid:
+            thread_map.setdefault(tmid, []).append(m)
+
+    output_dir = Path(output_file).resolve().parent
+
+    def _ts(ts_val) -> str:
+        return format_timestamp(ts_val) if ts_val else ''
+
+    def _msg_text(msg: Dict) -> str:
+        """Extract plain text from a message."""
+        text = msg.get('msg', '')
+        # System messages
+        t = msg.get('t')
+        if t:
+            user = msg.get('u', {}).get('username', '?')
+            if t == 'uj':
+                return f'*{user} joined the channel*'
+            elif t == 'ul':
+                return f'*{user} left the channel*'
+            elif t == 'au':
+                return f'*{user} added {msg.get("msg", "")}*'
+            elif t == 'ru':
+                return f'*{user} removed {msg.get("msg", "")}*'
+            elif t == 'room_changed_topic':
+                return f'*{user} changed topic to: {text}*'
+            elif t == 'room_changed_description':
+                return f'*{user} changed description to: {text}*'
+            elif t == 'room_changed_announcement':
+                return f'*{user} changed announcement to: {text}*'
+            elif t == 'r':
+                return f'*{user} renamed the room to: {text}*'
+            elif t:
+                return f'*System: {t}* {text}'.strip()
+        return text
+
+    def _format_attachments(attachments, indent='') -> str:
+        if not attachments:
+            return ''
+        lines = []
+        for att in attachments:
+            if not isinstance(att, dict):
+                continue
+            title = att.get('title') or att.get('name') or att.get('description', '')
+            att_text = att.get('text', '')
+            url = att.get('image_url') or att.get('title_link') or att.get('url', '')
+
+            # Try to resolve local file
+            local_path = None
+            if files_dir and title:
+                candidate = Path(files_dir) / sanitize_filename(title)
+                if candidate.exists():
+                    try:
+                        local_path = str(candidate.resolve().relative_to(output_dir))
+                    except ValueError:
+                        local_path = str(candidate)
+
+            if local_path:
+                mime = att.get('image_type') or att.get('type') or ''
+                if mime.startswith('image') or title.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp')):
+                    lines.append(f'{indent}![{title}]({local_path})')
+                else:
+                    lines.append(f'{indent}[{title}]({local_path})')
+            elif url:
+                lines.append(f'{indent}[{title or url}]({url})')
+            elif title:
+                lines.append(f'{indent}*Attachment: {title}*')
+            if att_text:
+                lines.append(f'{indent}> {att_text}')
+        return '\n'.join(lines)
+
+    # Build markdown
+    lines = []
+    lines.append(f'# {room_name}')
+    lines.append('')
+    if room_type:
+        lines.append(f'**Type:** {room_type}  ')
+    if date_range.get('earliest') and date_range.get('latest'):
+        lines.append(f'**Period:** {date_range["earliest"][:10]} — {date_range["latest"][:10]}  ')
+    lines.append(f'**Messages:** {len(messages)}  ')
+    if stats.get('total_files'):
+        lines.append(f'**Files:** {stats["total_files"]}  ')
+    lines.append('')
+    lines.append('---')
+    lines.append('')
+
+    current_date = None
+
+    for msg in main_messages:
+        ts = msg.get('ts', '')
+        msg_date = ts[:10] if ts else None
+        if msg_date and msg_date != current_date:
+            current_date = msg_date
+            lines.append(f'## {current_date}')
+            lines.append('')
+
+        user = msg.get('u', {})
+        username = user.get('username', '?')
+        display_name = user.get('name', username)
+        time_str = _ts(ts)
+        time_short = time_str.split(' ')[-1] if ' ' in time_str else time_str
+
+        text = _msg_text(msg)
+        attachments_md = _format_attachments(msg.get('attachments'))
+
+        # Message line
+        lines.append(f'**{display_name}** ({username}) — {time_short}')
+        if text:
+            lines.append(text)
+        if attachments_md:
+            lines.append(attachments_md)
+
+        # Thread replies
+        replies = thread_map.get(msg.get('_id'), [])
+        if replies:
+            lines.append('')
+            for reply in replies:
+                r_user = reply.get('u', {})
+                r_name = r_user.get('name', r_user.get('username', '?'))
+                r_time = _ts(reply.get('ts', ''))
+                r_time_short = r_time.split(' ')[-1] if ' ' in r_time else r_time
+                r_text = _msg_text(reply)
+                r_atts = _format_attachments(reply.get('attachments'), indent='> ')
+                lines.append(f'> **{r_name}** — {r_time_short}')
+                if r_text:
+                    lines.append(f'> {r_text}')
+                if r_atts:
+                    lines.append(r_atts)
+
+        lines.append('')
+
+    with open(output_file, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(lines))
+
+
+def create_pdf(html_path: str, pdf_path: str):
+    """Convert an existing HTML export file to PDF using WeasyPrint.
+    Requires weasyprint to be installed (pip install weasyprint)."""
+    try:
+        from weasyprint import HTML
+    except ImportError:
+        raise ImportError("WeasyPrint is not installed. Install it with: pip install weasyprint")
+
+    html_file = Path(html_path)
+    if not html_file.exists():
+        raise FileNotFoundError(f"HTML file not found: {html_path}")
+
+    HTML(filename=str(html_file), base_url=str(html_file.parent)).write_pdf(pdf_path)
+
+
 if __name__ == "__main__":
     main()

@@ -1,39 +1,39 @@
 # Rocket.Chat Exporter
 
-Экспорт сообщений, файлов и истории чатов из Rocket.Chat через веб-интерфейс.
+Export messages, files and chat history from Rocket.Chat via a web interface.
 
-## Быстрый старт
+## Quick Start
 
-Запустите скрипт установки:
+Run the setup script:
 
 ```bash
 # macOS / Linux
 chmod +x setup.sh
 ./setup.sh
 
-# Windows (PowerShell или cmd)
+# Windows (PowerShell or cmd)
 setup.bat
 ```
 
-Скрипт проверит зависимости, подготовит окружение и запустит приложение.
-После запуска откройте **http://localhost:8000** в браузере.
+The script will check dependencies, set up the environment and launch the app.
+Once running, open **http://localhost:8000** in your browser.
 
-## Запуск вручную
+## Manual Setup
 
-### Docker (рекомендуется)
+### Docker (recommended)
 
 ```bash
 docker build -t rocketchat-exporter .
 docker run -p 8000:8000 -v "$(pwd)/exports:/app/exports" rocketchat-exporter
 ```
 
-Или через docker-compose:
+Or with docker-compose:
 
 ```bash
 docker-compose up
 ```
 
-### Локально (Python 3.11+)
+### Local (Python 3.11+)
 
 ```bash
 python3 -m venv venv
@@ -42,107 +42,108 @@ pip install -r requirements.txt
 uvicorn webapp.main:app --reload
 ```
 
-Откройте **http://localhost:8000**.
+Open **http://localhost:8000**.
 
-## Как пользоваться
+## How to Use
 
-### 1. Получите токены Rocket.Chat
+### 1. Get Rocket.Chat Tokens
 
-1. Откройте Rocket.Chat в браузере
-2. Нажмите на свой аватар (левый верхний угол)
-3. **Мой аккаунт** -> **Персональные токены доступа**
-4. Введите имя токена (любое) -> нажмите **Добавить**
-5. Скопируйте **User ID** и **Token** (показываются только один раз!)
+1. Open Rocket.Chat in your browser
+2. Click on your avatar (top left corner)
+3. **My Account** → **Personal Access Tokens**
+4. Enter a token name (any) → click **Add**
+5. Copy **User ID** and **Token** (shown only once!)
 
-> **Важно:** токен даёт доступ ко всей вашей переписке. Не передавайте его третьим лицам.
+> **Important:** The token grants access to all your messages. Do not share it with third parties.
 
-### 2. Введите данные в веб-интерфейсе
+### 2. Enter Credentials in the Web UI
 
-В браузере на http://localhost:8000 заполните три поля:
-- **Адрес Rocket.Chat** — можно с `https://` или без (например, `your-server.rocket.chat`)
-- **User ID** — из шага выше
-- **Auth Token** — из шага выше
+In your browser at http://localhost:8000 fill in three fields:
+- **Rocket.Chat Server** — with or without `https://` (e.g. `your-server.rocket.chat`)
+- **User ID** — from the step above
+- **Auth Token** — from the step above
 
-### 3. Выберите чаты и экспортируйте
+### 3. Select Chats and Export
 
-1. Нажмите **Сканировать комнаты**
-2. Комнаты сгруппированы по типам: личные, публичные, приватные
-3. Выберите нужные чаты чекбоксами
-4. Нажмите **Экспортировать выбранные**
-5. Дождитесь завершения и скачайте архив
+1. Click **Scan Rooms**
+2. Rooms are grouped by type: direct messages, public, private
+3. Select the chats you need using checkboxes
+4. Click **Export Selected**
+5. Wait for completion and download the archive
 
-Если комната слишком большая — нажмите **Пропустить**. Её можно докачать позже через раздел пропущенных комнат.
+If a room is too large — click **Skip**. It can be resumed later via the skipped rooms section.
 
-### Автозагрузка токенов (опционально)
+### Auto-load Tokens (optional)
 
-Чтобы не вводить токены каждый раз, создайте файл `.tokens` в корне проекта:
+To avoid entering tokens every time, create a `.tokens` file in the project root:
 
 ```
 BASE_URL=https://your-server.rocket.chat
-USER_ID=ваш_user_id
-AUTH_TOKEN=ваш_auth_token
+USER_ID=your_user_id
+AUTH_TOKEN=your_auth_token
 ```
 
-Поля в веб-интерфейсе заполнятся автоматически.
+Fields in the web UI will be pre-filled automatically.
 
-## CLI-режим
+## CLI Mode
 
-Экспорт можно запустить без веб-интерфейса:
+Export can be run without the web interface:
 
 ```bash
-# Создайте .tokens (см. выше)
+# Create .tokens (see above)
 python3 export.py
 ```
 
-## Структура экспорта
+## Export Structure
 
 ```
 exports/
   chats/
     export_room_timestamp/
-      export_room_timestamp.json   # Данные в JSON
-      export_room_timestamp.html   # HTML-просмотрщик
-      files/                       # Вложения и файлы
-      avatars/                     # Аватары пользователей
-      emoji/                       # Кастомные эмодзи
-  index.html                       # Поиск по экспортам
+      export_room_timestamp.json   # Data in JSON
+      export_room_timestamp.html   # HTML viewer
+      files/                       # Attachments and files
+      avatars/                     # User avatars
+      emoji/                       # Custom emoji
+  index.html                       # Search across exports
 ```
 
 ## API
 
-| Метод | Endpoint | Описание |
-|-------|----------|----------|
-| `GET` | `/api/health` | Проверка работоспособности |
-| `GET` | `/api/load-tokens` | Загрузка токенов из .tokens |
-| `POST` | `/api/rooms` | Список комнат |
-| `POST` | `/api/export` | Запуск экспорта |
-| `GET` | `/api/jobs/{id}` | Статус задачи |
-| `POST` | `/api/jobs/{id}/skip` | Пропустить текущую комнату |
-| `DELETE` | `/api/jobs/{id}` | Отменить задачу |
-| `GET` | `/api/jobs/{id}/download` | Скачать архив |
-| `GET` | `/api/skipped` | Пропущенные комнаты |
-| `POST` | `/api/resume-skipped` | Докачать пропущенные |
-| `GET` | `/api/downloads/exports` | Скачать все экспорты одним zip |
-| `DELETE` | `/api/exports/{name}` | Удалить экспорт |
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/health` | Health check |
+| `GET` | `/api/load-tokens` | Load tokens from .tokens |
+| `POST` | `/api/rooms` | List rooms |
+| `POST` | `/api/export` | Start export |
+| `GET` | `/api/jobs/{id}` | Job status |
+| `POST` | `/api/jobs/{id}/skip` | Skip current room |
+| `DELETE` | `/api/jobs/{id}` | Cancel job |
+| `GET` | `/api/jobs/{id}/download` | Download archive |
+| `GET` | `/api/skipped` | Skipped rooms |
+| `POST` | `/api/resume-skipped` | Resume skipped |
+| `GET` | `/api/downloads/exports` | Download all exports as zip |
+| `DELETE` | `/api/exports/{name}` | Delete export |
 
-## Структура проекта
+## Project Structure
 
 ```
 webapp/
-  main.py              # FastAPI-приложение, роуты и API
-  export_service.py    # Сервис управления задачами экспорта
+  main.py              # FastAPI app, routes and API
+  export_service.py    # Export job management service
+  i18n/                # Translation files (en, ru)
   templates/
-    index.html         # Веб-интерфейс
-export.py              # Ядро экспорта (работа с API Rocket.Chat)
-convert.py             # Конвертация сообщений в HTML
-setup.sh               # Скрипт установки и запуска
-Dockerfile             # Docker-образ
-docker-compose.yml     # Запуск через compose
-requirements.txt       # Python-зависимости
+    index.html         # Web interface
+export.py              # Export core (Rocket.Chat API)
+convert.py             # Message to HTML converter
+setup.sh               # Setup and launch script
+Dockerfile             # Docker image
+docker-compose.yml     # Compose launch
+requirements.txt       # Python dependencies
 ```
 
-## Требования
+## Requirements
 
-- **Docker** ([скачать](https://docs.docker.com/desktop/)) (рекомендуется) или **Python 3.11+** ([скачать](https://www.python.org/downloads/))
-- Rocket.Chat с включённым API
-- Персональный токен доступа (Personal Access Token)
+- **Docker** ([download](https://docs.docker.com/desktop/)) (recommended) or **Python 3.11+** ([download](https://www.python.org/downloads/))
+- Rocket.Chat with API enabled
+- Personal Access Token

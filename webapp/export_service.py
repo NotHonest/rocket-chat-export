@@ -12,7 +12,7 @@ from typing import Dict, List, Optional
 import requests
 import export as exporter
 
-# Настройка логирования
+# Logging configuration
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
@@ -20,20 +20,20 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-# Хранение информации о пропущенных комнатах для каждого job
+# Storage for skipped rooms info per job
 _skipped_rooms = {}
 
 
 def _safe_room_id(room: Dict) -> Optional[str]:
-    """Получить идентификатор комнаты вне зависимости от типа"""
+    """Get room identifier regardless of its type"""
     return room.get("_id") or room.get("rid") or room.get("name")
 
 
-_STATS_CACHE_TTL = 60  # секунд
+_STATS_CACHE_TTL = 60  # seconds
 
 
 class ExportService:
-    """Управляет веб-экспортом Rocket.Chat"""
+    """Manages Rocket.Chat web export"""
 
     def __init__(self):
         self._jobs: Dict[str, Dict] = {}
@@ -46,16 +46,16 @@ class ExportService:
         self._stats_cache_time: float = 0
 
     def list_rooms(self, credentials: Dict[str, str]) -> List[Dict]:
-        logger.info(f"Запрос списка комнат для пользователя {credentials.get('user_id', 'unknown')[:8]}...")
+        logger.info(f"Requesting room list for user {credentials.get('user_id', 'unknown')[:8]}...")
 
         try:
-            # Валидация учетных данных
+            # Validate credentials
             if not credentials.get("base_url"):
-                raise ValueError("Не указан адрес Rocket.Chat")
+                raise ValueError("Rocket.Chat URL is not specified")
             if not credentials.get("user_id"):
-                raise ValueError("Не указан User ID")
+                raise ValueError("User ID is not specified")
             if not credentials.get("auth_token"):
-                raise ValueError("Не указан Auth Token")
+                raise ValueError("Auth Token is not specified")
 
             with self._client_lock:
                 exporter.configure_tokens(
@@ -66,14 +66,23 @@ class ExportService:
                 rooms = exporter.get_subscriptions() or []
 
             if not rooms:
-                logger.warning("Получен пустой список комнат")
-                raise ValueError("Не удалось получить список комнат. Проверьте учетные данные.")
+                logger.warning("Received empty room list")
+                raise ValueError("Failed to retrieve room list. Please check your credentials.")
+
+            # Fetch room stats in bulk (msgs count etc.)
+            try:
+                rooms_stats = exporter.get_rooms_stats()
+            except Exception as e:
+                logger.warning(f"Failed to fetch room stats: {e}")
+                rooms_stats = {}
 
             simplified = []
             for room in rooms:
                 room_id = _safe_room_id(room)
                 if not room_id:
                     continue
+                rid = room.get("rid") or room.get("_id")
+                room_stat = rooms_stats.get(rid, {})
                 simplified.append({
                     "id": room_id,
                     "name": room.get("fname") or room.get("name") or room_id,
@@ -81,46 +90,49 @@ class ExportService:
                     "t": room.get("t"),
                     "updated_at": room.get("_updatedAt"),
                     "unread": room.get("unread", 0),
+                    "msgs": room_stat.get("msgs", 0),
+                    "usersCount": room_stat.get("usersCount", 0),
                     "raw": room
                 })
 
-            logger.info(f"Найдено {len(simplified)} комнат для экспорта")
+            logger.info(f"Found {len(simplified)} rooms for export")
             return simplified
 
         except requests.exceptions.RequestException as e:
-            logger.error(f"Ошибка подключения к Rocket.Chat: {str(e)}")
-            raise ValueError(f"Ошибка подключения к Rocket.Chat: {str(e)}")
+            logger.error(f"Connection error to Rocket.Chat: {str(e)}")
+            raise ValueError(f"Connection error to Rocket.Chat: {str(e)}")
         except Exception as e:
-            logger.error(f"Ошибка при получении списка комнат: {str(e)}")
+            logger.error(f"Error retrieving room list: {str(e)}")
             if "Invalid token" in str(e) or "unauthorized" in str(e).lower():
-                raise ValueError("Неверные учетные данные. Проверьте User ID и Auth Token.")
+                raise ValueError("Invalid credentials. Please check your User ID and Auth Token.")
             elif "timeout" in str(e).lower():
-                raise ValueError("Превышено время ожидания ответа от сервера Rocket.Chat.")
+                raise ValueError("Rocket.Chat server response timed out.")
             else:
-                raise ValueError(f"Ошибка при получении списка комнат: {str(e)}")
+                raise ValueError(f"Error retrieving room list: {str(e)}")
 
     def skip_current_room(self, job_id: str) -> bool:
-        """Пропустить текущую комнату в экспорте"""
+        """Skip the current room in the export"""
         with self._lock:
             if job_id in self._skip_signals:
                 self._skip_signals[job_id].set()
                 return True
         return False
 
-    def start_job(self, credentials: Dict[str, str], room_ids: List[str]) -> Dict:
+    def start_job(self, credentials: Dict[str, str], room_ids: List[str],
+                  date_from: Optional[str] = None, date_to: Optional[str] = None) -> Dict:
         if not room_ids:
-            raise ValueError("Не выбрано ни одной комнаты для экспорта.")
+            raise ValueError("No rooms selected for export.")
 
         self._cleanup_old_jobs()
         job_id = str(uuid.uuid4())
-        logger.info(f"Создание задачи экспорта {job_id} для {len(room_ids)} комнат")
+        logger.info(f"Creating export job {job_id} for {len(room_ids)} rooms")
 
         skip_event = threading.Event()
         cancel_event = threading.Event()
         job_state = {
             "id": job_id,
             "status": "queued",
-            "message": "Ожидание начала экспорта…",
+            "message": "Waiting for export to start...",
             "rooms": [],
             "skipped_rooms": [],
             "download_path": None,
@@ -134,8 +146,9 @@ class ExportService:
             self._skip_signals[job_id] = skip_event
             self._cancel_signals[job_id] = cancel_event
 
-        self._executor.submit(self._run_job, job_id, credentials, room_ids, skip_event, cancel_event)
-        logger.info(f"Задача {job_id} отправлена в очередь выполнения")
+        self._executor.submit(self._run_job, job_id, credentials, room_ids, skip_event, cancel_event,
+                              date_from=date_from, date_to=date_to)
+        logger.info(f"Job {job_id} submitted to execution queue")
         return job_state
 
     def get_job(self, job_id: str) -> Optional[Dict]:
@@ -167,13 +180,14 @@ class ExportService:
                 self._cancel_signals.pop(jid, None)
 
     def _is_cancelled(self, job_id: str, cancel_event: threading.Event) -> bool:
-        """Проверить, была ли задача отменена"""
+        """Check if the job has been cancelled"""
         return cancel_event.is_set()
 
     def _run_job(self, job_id: str, credentials: Dict[str, str], room_ids: List[str],
-                 skip_event: threading.Event, cancel_event: threading.Event):
+                 skip_event: threading.Event, cancel_event: threading.Event,
+                 date_from: Optional[str] = None, date_to: Optional[str] = None):
         try:
-            self._update_job(job_id, status="running", message="Загружаю список комнат…")
+            self._update_job(job_id, status="running", message="Loading room list...")
 
             with self._client_lock:
                 exporter.configure_tokens(
@@ -187,13 +201,13 @@ class ExportService:
             selected_rooms = [rooms_map[rid] for rid in room_ids if rid in rooms_map]
 
             if not selected_rooms:
-                raise RuntimeError("Выбранные комнаты не найдены или недоступны.")
+                raise RuntimeError("Selected rooms not found or not accessible.")
 
             export_dirs = []
             room_results = []
             completed_rooms = 0
 
-            # Инициализируем общий прогресс
+            # Initialize overall progress
             progress = {
                 "current": 0,
                 "total": len(selected_rooms),
@@ -205,35 +219,35 @@ class ExportService:
                 if self._is_cancelled(job_id, cancel_event):
                     self._update_job(
                         job_id, status="cancelled",
-                        message=f"Экспорт отменён после {completed_rooms} из {len(selected_rooms)} комнат.",
+                        message=f"Export cancelled after {completed_rooms} of {len(selected_rooms)} rooms.",
                         finished_at=datetime.utcnow().isoformat() + "Z"
                     )
                     return
 
                 room_name = room.get("name") or room.get("fname") or room.get("_id")
 
-                # Обновляем текущую комнату в прогрессе
+                # Update current room in progress
                 progress["current_room"] = room_name
-                progress["status_detail"] = f"Подготовка экспорта комнаты '{room_name}'..."
+                progress["status_detail"] = f"Preparing export of room '{room_name}'..."
 
-                # Обновляем статус
+                # Update status
                 self._update_job(
                     job_id,
-                    message=f"Экспорт комнаты '{room_name}'",
+                    message=f"Exporting room '{room_name}'",
                     rooms=room_results,
                     progress=progress
                 )
 
-                # Детальное сообщение о текущей комнате
+                # Detailed message about current room
                 detailed_progress = progress.copy()
                 detailed_progress["current_room"] = room_name
-                detailed_progress["status_detail"] = "Загрузка сообщений..."
+                detailed_progress["status_detail"] = "Loading messages..."
                 self._update_job(
                     job_id,
                     progress=detailed_progress
                 )
 
-                # Устанавливаем текущую комнату и возможность пропуска
+                # Set current room and skip availability
                 self._update_job(
                     job_id,
                     current_room={"id": room.get("_id") or room.get("rid"), "name": room_name},
@@ -251,18 +265,19 @@ class ExportService:
                     self._update_job(job_id, progress=detailed_progress)
 
                 try:
-                    result = self._export_room(room, update_status_callback, job_id, skip_event)
+                    result = self._export_room(room, update_status_callback, job_id, skip_event,
+                                               date_from=date_from, date_to=date_to)
                 except Exception as e:
                     if str(e) == "JOB_CANCELLED":
                         self._update_job(
                             job_id, status="cancelled",
-                            message=f"Экспорт отменён во время обработки '{room_name}'.",
+                            message=f"Export cancelled during processing of '{room_name}'.",
                             finished_at=datetime.utcnow().isoformat() + "Z"
                         )
                         return
                     else:
-                        # Настоящая ошибка экспорта
-                        logger.error(f"Ошибка экспорта комнаты {room_name}: {e}")
+                        # Actual export error
+                        logger.error(f"Error exporting room {room_name}: {e}")
                         with self._lock:
                             if job_id in self._jobs:
                                 self._jobs[job_id]["skipped_rooms"].append({
@@ -291,13 +306,13 @@ class ExportService:
                     try:
                         exporter.save_skipped_room(room_id, room_name, credentials)
                     except Exception as save_e:
-                        logger.warning(f"Не удалось сохранить пропущенную комнату {room_name}: {save_e}")
+                        logger.warning(f"Failed to save skipped room {room_name}: {save_e}")
 
                     self._update_job(
                         job_id,
-                        message=f"Комната '{room_name}' пропущена ({result.get('messages', 0)} сообщений сохранено). Продолжаем...",
+                        message=f"Room '{room_name}' skipped ({result.get('messages', 0)} messages saved). Continuing...",
                         progress={
-                            "status_detail": f"Комната '{room_name}' пропущена — {result.get('messages', 0)} сообщений сохранено"
+                            "status_detail": f"Room '{room_name}' skipped — {result.get('messages', 0)} messages saved"
                         }
                     )
                     # Still count as processed for progress
@@ -321,17 +336,17 @@ class ExportService:
                     "html": str(result.get("html_path"))
                 })
 
-                # Увеличиваем счетчик завершенных комнат
+                # Increment completed rooms counter
                 completed_rooms += 1
                 progress["current"] = completed_rooms
                 progress["percentage"] = int(completed_rooms / len(selected_rooms) * 100)
-                progress["status_detail"] = f"Комната '{room_name}' экспортирована ({result.get('messages', 0)} сообщений, {result.get('files', 0)} файлов)"
+                progress["status_detail"] = f"Room '{room_name}' exported ({result.get('messages', 0)} messages, {result.get('files', 0)} files)"
 
-                # Сбрасываем возможность пропуска для следующей комнаты
+                # Reset skip availability for the next room
                 self._update_job(job_id, can_skip=False)
                 self._update_job(
                     job_id,
-                    message=f"Экспорт {completed_rooms} из {len(selected_rooms)} комнат",
+                    message=f"Exported {completed_rooms} of {len(selected_rooms)} rooms",
                     progress=progress
                 )
 
@@ -341,7 +356,7 @@ class ExportService:
             self._update_job(
                 job_id,
                 status="completed",
-                message="Экспорт завершен.",
+                message="Export completed.",
                 rooms=room_results,
                 finished_at=datetime.utcnow().isoformat() + "Z"
             )
@@ -353,7 +368,8 @@ class ExportService:
                 finished_at=datetime.utcnow().isoformat() + "Z"
             )
 
-    def _export_room(self, room: Dict, status_callback=None, job_id: str = None, skip_event=None) -> Dict:
+    def _export_room(self, room: Dict, status_callback=None, job_id: str = None, skip_event=None,
+                     date_from: Optional[str] = None, date_to: Optional[str] = None) -> Dict:
         import re as _re
 
         room_name = room.get("name") or room.get("fname") or room.get("_id") or "room"
@@ -381,13 +397,14 @@ class ExportService:
         json_path = run_dir / f"{base_name}.json"
         html_path = run_dir / f"{base_name}.html"
 
-        # Load existing export data for merge
+        # Load existing export data for merge (skip when date filter is active)
         prev_messages_by_id = {}
         prev_files_by_id = {}
         prev_data = None
         since_timestamp = None
+        has_date_filter = bool(date_from or date_to)
 
-        if json_path.exists():
+        if json_path.exists() and not has_date_filter:
             try:
                 with json_path.open("r", encoding="utf-8") as f:
                     prev_data = json.load(f)
@@ -409,12 +426,14 @@ class ExportService:
 
         # === Fetch messages ===
         if status_callback:
-            status_callback(f"Загрузка сообщений из комнаты '{room_name}'...")
+            status_callback(f"Loading messages from room '{room_name}'...")
 
         if since_timestamp:
-            messages = exporter.get_incremental_messages(room_id, room_type, room_name, since_timestamp, status_callback)
+            messages = exporter.get_incremental_messages(room_id, room_type, room_name, since_timestamp, status_callback,
+                                                        oldest=date_from, latest_limit=date_to)
         else:
-            messages = exporter.get_all_messages(room_id, room_type, room_name, status_callback)
+            messages = exporter.get_all_messages(room_id, room_type, room_name, status_callback,
+                                                 oldest=date_from, latest_limit=date_to)
 
         if is_skipped():
             was_skipped = True
@@ -423,7 +442,7 @@ class ExportService:
         # Threads
         if not was_skipped:
             if status_callback:
-                status_callback(f"Загрузка ответов в тредах для '{room_name}'...")
+                status_callback(f"Loading thread replies for '{room_name}'...")
             messages = exporter.enrich_messages_with_threads(messages, room_name)
             if is_skipped():
                 was_skipped = True
@@ -432,7 +451,7 @@ class ExportService:
         files = []
         if not was_skipped:
             if status_callback:
-                status_callback(f"Получение списка файлов из комнаты '{room_name}'...")
+                status_callback(f"Retrieving file list from room '{room_name}'...")
             files = exporter.get_all_files(room_id, room_type, room_name)
             existing_file_ids = {f.get('_id') for f in files if f.get('_id')}
             external_files = exporter.collect_external_attachments(messages, existing_file_ids)
@@ -474,7 +493,8 @@ class ExportService:
                 "type_name": room_type_name
             },
             "meta": {
-                "base_url": str(exporter.BASE_URL)
+                "base_url": str(exporter.BASE_URL),
+                **({"date_filter": {"from": date_from, "to": date_to}} if has_date_filter else {})
             },
             "statistics": {
                 "total_messages": len(messages),
@@ -506,8 +526,12 @@ class ExportService:
         if not was_skipped:
             if files:
                 if status_callback:
-                    status_callback(f"Загрузка {len(files)} файлов из комнаты '{room_name}'...")
-                exporter.download_files(files, room_name, attachments_dir)
+                    status_callback(f"Downloading {len(files)} files from room '{room_name}'...")
+                def _file_progress(done, total):
+                    if status_callback:
+                        pct = int(done / total * 100) if total > 0 else 0
+                        status_callback(f"Downloading files: {done}/{total} ({pct}%) from '{room_name}'")
+                exporter.download_files(files, room_name, attachments_dir, progress_callback=_file_progress)
                 if is_skipped():
                     was_skipped = True
                     export_data["partial"] = True
@@ -519,12 +543,12 @@ class ExportService:
                 if msg.get('u', {}).get('username')
             }
             if status_callback and usernames:
-                status_callback(f"Загрузка аватаров {len(usernames)} пользователей...")
+                status_callback(f"Downloading avatars for {len(usernames)} users...")
             avatar_map = exporter.download_avatars(usernames)
             export_data.setdefault('meta', {})['avatars'] = avatar_map
 
             if status_callback:
-                status_callback(f"Загрузка кастомных эмодзи...")
+                status_callback(f"Downloading custom emoji...")
             custom_emoji_map = exporter.download_custom_emojis(run_dir)
             export_data.setdefault('meta', {})['custom_emojis'] = custom_emoji_map
 
@@ -540,6 +564,28 @@ class ExportService:
             base_dir=str(run_dir)
         )
 
+        # === Generate Markdown ===
+        md_path = run_dir / f"{base_name}.md"
+        try:
+            import convert as converter
+            converter.create_markdown(
+                export_data,
+                str(md_path),
+                files_dir=str(attachments_dir) if files else None
+            )
+        except Exception as e:
+            logger.warning(f"Markdown generation failed for {room_name}: {e}")
+
+        # === Generate PDF (optional, requires weasyprint) ===
+        pdf_path = run_dir / f"{base_name}.pdf"
+        try:
+            import convert as converter
+            converter.create_pdf(str(html_path), str(pdf_path))
+        except ImportError:
+            pass  # WeasyPrint not installed, skip silently
+        except Exception as e:
+            logger.warning(f"PDF generation failed for {room_name}: {e}")
+
         return {
             "run_dir": run_dir,
             "json_path": json_path,
@@ -551,7 +597,7 @@ class ExportService:
 
 
     def _update_job(self, job_id: str, **kwargs):
-        # Добавляем временную метку для всех обновлений
+        # Add timestamp to all updates
         kwargs["updated_at"] = datetime.utcnow().isoformat() + "Z"
         
         with self._lock:
@@ -559,7 +605,7 @@ class ExportService:
                 return
             self._jobs[job_id].update(kwargs)
             
-            # Если обновляется прогресс, сохраняем историю для визуализации
+            # If progress is updated, save history for visualization
             if "progress" in kwargs:
                 progress_history = self._jobs[job_id].get("progress_history", [])
                 progress_entry = {
@@ -569,7 +615,7 @@ class ExportService:
                 }
                 progress_history.append(progress_entry)
                 
-                # Ограничиваем историю до 50 записей для экономии памяти
+                # Limit history to 50 entries to save memory
                 if len(progress_history) > 50:
                     progress_history = progress_history[-50:]
                     
@@ -605,7 +651,7 @@ class ExportService:
             return False
 
     def get_export_stats(self) -> Dict:
-        """Получить статистику по всем экспортам (с кешированием)"""
+        """Get statistics for all exports (with caching)"""
         now = time.monotonic()
         if self._stats_cache and (now - self._stats_cache_time) < _STATS_CACHE_TTL:
             return self._stats_cache
@@ -637,7 +683,7 @@ class ExportService:
                     room = data.get("room", {}) or {}
                     stats = data.get("statistics", {}) or {}
 
-                    # Фоллбэки, если в статистике нет сумм
+                    # Fallbacks if statistics don't contain totals
                     messages_count = stats.get("total_messages")
                     files_count = stats.get("total_files")
                     if messages_count is None:
@@ -648,14 +694,14 @@ class ExportService:
                     total_messages += messages_count
                     total_files += files_count
 
-                    # Тип комнаты с фоллбэком
+                    # Room type with fallback
                     room_type = room.get("type_name")
                     if not room_type:
                         t = room.get("t") or room.get("type")
-                        room_type = {"d": "Личные сообщения", "c": "Публичные каналы", "p": "Приватные группы"}.get(t, "Неизвестно")
+                        room_type = {"d": "Direct Messages", "c": "Public Channels", "p": "Private Groups"}.get(t, "Unknown")
                     room_types[room_type] = room_types.get(room_type, 0) + 1
 
-                    # Дата экспорта с фоллбэком на mtime
+                    # Export date with fallback to mtime
                     export_date = data.get("export_date")
                     if not export_date:
                         try:
@@ -665,20 +711,20 @@ class ExportService:
                             export_date = None
 
                     recent_exports.append({
-                        "name": room.get("name", "Неизвестно"),
+                        "name": room.get("name", "Unknown"),
                         "date": export_date,
                         "messages": messages_count,
                         "files": files_count
                     })
 
                 except Exception as e:
-                    logger.warning(f"Ошибка чтения экспорта {export_dir}: {e}")
+                    logger.warning(f"Error reading export {export_dir}: {e}")
                     continue
 
-            # Сортировка по дате (None в конец)
+            # Sort by date (None at the end)
             recent_exports = [r for r in recent_exports if r.get("date")] + [r for r in recent_exports if not r.get("date")]
             recent_exports.sort(key=lambda x: x.get("date", ""), reverse=True)
-            recent_exports = recent_exports[:10]  # Последние 10
+            recent_exports = recent_exports[:10]  # Last 10
 
             result = {
                 "total_exports": total_exports,
@@ -693,20 +739,20 @@ class ExportService:
             return result
 
         except Exception as e:
-            logger.error(f"Ошибка получения статистики: {e}")
+            logger.error(f"Error retrieving statistics: {e}")
             return {"error": str(e)}
 
     def cancel_job(self, job_id: str) -> bool:
-        """Отменить задачу экспорта (сигнализирует рабочему потоку остановиться)"""
+        """Cancel an export job (signals the worker thread to stop)"""
         with self._lock:
             if job_id in self._jobs:
                 job = self._jobs[job_id]
                 if job.get("status") in ["queued", "running"]:
-                    # Устанавливаем сигнал отмены — рабочий поток проверит его
+                    # Set cancel signal — worker thread will check it
                     if job_id in self._cancel_signals:
                         self._cancel_signals[job_id].set()
                     job["cancelled_at"] = datetime.now().isoformat()
-                    logger.info(f"Задача {job_id}: сигнал отмены отправлен")
+                    logger.info(f"Job {job_id}: cancel signal sent")
                     return True
         return False
 

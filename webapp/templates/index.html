@@ -1009,75 +1009,127 @@
                 grid-template-columns: 1fr;
             }
         }
+
+        .lang-switcher {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 4px;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            padding: 4px;
+            border: 1px solid var(--border-color);
+        }
+
+        .lang-btn {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all var(--transition-fast);
+            min-width: auto;
+        }
+
+        .lang-btn:hover::before { display: none; }
+
+        .lang-btn.active {
+            background: var(--primary-gradient);
+            color: #fff;
+        }
+
+        .lang-btn:hover:not(.active) {
+            color: var(--text-primary);
+            background: var(--bg-secondary);
+        }
     </style>
 </head>
 <body>
     <div class="app animate-fade-in-up">
         <div class="header">
+            <div class="lang-switcher">
+                <button class="lang-btn active" onclick="setLang('en')" id="langEn">EN</button>
+                <button class="lang-btn" onclick="setLang('ru')" id="langRu">RU</button>
+            </div>
             <h1>Rocket.Chat Exporter</h1>
-            <p class="subtitle">Инструмент для экспорта данных из Rocket.Chat</p>
+            <p class="subtitle" data-i18n="app.subtitle">Export messages, files and chat history from Rocket.Chat</p>
         </div>
 
         <div id="main">
             <div class="cards">
                 <div class="card card-main">
                 <div class="form-group">
-                    <label for="baseUrl">Адрес Rocket.Chat</label>
-                    <input id="baseUrl" type="url" placeholder="https://chat.example.com" autocomplete="url" value="{{ tokens.base_url | e }}">                                                   
+                    <label for="baseUrl" data-i18n="form.server_label">Rocket.Chat Server</label>
+                    <input id="baseUrl" type="url" placeholder="https://chat.example.com" autocomplete="url" value="{{ tokens.base_url | e }}">
                 </div>
 
                 <div class="form-group">
-                    <label for="userId">User ID</label>
-                    <input id="userId" type="text" placeholder="abcdef123456" autocomplete="username" value="{{ tokens.user_id | e }}">                                                          
+                    <label for="userId" data-i18n="form.user_id_label">User ID</label>
+                    <input id="userId" type="text" placeholder="abcdef123456" autocomplete="username" value="{{ tokens.user_id | e }}">
                 </div>
 
                 <div class="form-group">
-                    <label for="authToken">Auth Token</label>
-                    <input id="authToken" type="password" placeholder="ваш токен" autocomplete="current-password" value="{{ tokens.auth_token | e }}">                                              
+                    <label for="authToken" data-i18n="form.auth_token_label">Auth Token</label>
+                    <input id="authToken" type="password" data-i18n-placeholder="form.auth_token_placeholder" placeholder="your token" autocomplete="current-password" value="{{ tokens.auth_token | e }}">
                 </div>
 
 
                 <div class="form-group">
                     <details style="background: var(--bg-tertiary); padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
                         <summary style="cursor: pointer; font-weight: 600; color: var(--text-primary); margin-bottom: 8px;">
-                            📝 Как получить токены Rocket.Chat
+                            📝 <span data-i18n="help.title">How to get Rocket.Chat tokens</span>
                         </summary>
                         <div style="font-size: 14px; line-height: 1.5; color: var(--text-secondary);">
                             <ol style="margin: 0; padding-left: 20px;">
-                                <li>Откройте <strong>Rocket.Chat</strong> и войдите в систему</li>
-                                <li>Нажмите на свой аватар → <strong>Профиль</strong></li>
-                                <li>Перейдите во вкладку <strong>"Токены для личного доступа"</strong></li>
-                                <li>Введите название токена (например, "Rocket.Chat Exporter")</li>
-                                <li><strong>ВАЖНО:</strong> Включите опцию <em>"Игнорировать двухфакторную авторизацию"</em></li>
-                                <li>Нажмите <strong>Добавить</strong></li>
-                                <li><strong>СКОПИРУЙТЕ</strong> User ID и Token сразу - они показываются только один раз!</li>
+                                <li data-i18n-html="help.step1">Open <strong>Rocket.Chat</strong> and log in</li>
+                                <li data-i18n-html="help.step2">Click on your avatar → <strong>Profile</strong></li>
+                                <li data-i18n-html="help.step3">Go to <strong>"Personal Access Tokens"</strong> tab</li>
+                                <li data-i18n-html="help.step4">Enter a token name (e.g. "Rocket.Chat Exporter")</li>
+                                <li data-i18n-html="help.step5"><strong>IMPORTANT:</strong> Enable <em>"Ignore Two Factor Authentication"</em></li>
+                                <li data-i18n-html="help.step6">Click <strong>Add</strong></li>
+                                <li data-i18n-html="help.step7"><strong>COPY</strong> User ID and Token immediately — they are shown only once!</li>
                             </ol>
                             <div style="margin-top: 12px; padding: 12px; background: rgba(239, 68, 68, 0.1); border-radius: 6px; border-left: 3px solid #ef4444;">
-                                <strong>🚨 ВНИМАНИЕ:</strong> Токен предоставляет полный доступ ко всей вашей переписке и личным данным! Никогда не передавайте его третьим лицам и храните в безопасном месте.
+                                🚨 <span data-i18n-html="help.warning"><strong>WARNING:</strong> The token provides full access to all your messages and personal data! Never share it with third parties and keep it in a safe place.</span>
                             </div>
                         </div>
                     </details>
                 </div>
 
+                <div class="form-group" style="display: flex; gap: 16px;">
+                    <div style="flex: 1;">
+                        <label for="dateFrom" data-i18n="form.date_from_label">Date from</label>
+                        <input id="dateFrom" type="date" style="width: 100%;">
+                    </div>
+                    <div style="flex: 1;">
+                        <label for="dateTo" data-i18n="form.date_to_label">Date to</label>
+                        <input id="dateTo" type="date" style="width: 100%;">
+                    </div>
+                </div>
+
                 <div class="button-group">
                     <button class="btn-secondary" onclick="loadRooms()" id="loadRoomsBtn">
-                        🔍 Сканировать комнаты
+                        🔍 <span data-i18n="btn.scan_rooms">Scan Rooms</span>
                     </button>
                     <button class="btn-primary" onclick="startExport()" id="exportBtn" style="display: none;">
-                        📦 Экспортировать выбранные
+                        📦 <span data-i18n="btn.export_selected">Export Selected</span>
                     </button>
                     <button class="btn-secondary" onclick="loadRooms()" id="refreshBtn" style="display: none;">
-                        🔄 Обновить
+                        🔄 <span data-i18n="btn.refresh">Refresh</span>
                     </button>
                 </div>
 
                 <div id="roomsContainer" class="rooms-section" style="display: none;">
                     <div class="rooms-header">
-                        <div class="rooms-count" id="roomsCount">Найдено 0 комнат</div>
+                        <div class="rooms-count" id="roomsCount" data-i18n="rooms.found" data-i18n-params='{"count":0}'>Found 0 rooms</div>
                         <div style="display: flex; gap: 8px;">
-                            <input type="text" id="roomFilter" placeholder="🔍 Фильтр по названию" style="padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); font-size: 14px;">
-                            <button class="btn-secondary" onclick="toggleSelectAll()">
-                                Выбрать все / снять все
+                            <input type="text" id="roomFilter" data-i18n-placeholder="rooms.filter_placeholder" placeholder="🔍 Filter by name" style="padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); font-size: 14px;">
+                            <button class="btn-secondary" onclick="toggleSelectAll()" data-i18n="btn.select_all">
+                                Select all / deselect all
                             </button>
                         </div>
                     </div>
@@ -1088,15 +1140,15 @@
             <div class="card">
                 <div id="skippedRoomsManager" class="skipped-rooms-manager" style="display: none;">
                     <h3 style="margin: 0 0 16px; font-size: 18px; color: var(--text-primary);">
-                        📋 Пропущенные комнаты
+                        📋 <span data-i18n="skipped.title">Skipped Rooms</span>
                     </h3>
                     <div id="globalSkippedRoomsList" style="margin-bottom: 16px;"></div>
                     <div style="display: flex; gap: 8px;">
                         <button class="btn-secondary" onclick="loadSkippedRooms()">
-                            🔄 Обновить список
+                            🔄 <span data-i18n="btn.refresh_list">Refresh List</span>
                         </button>
                         <button class="btn-primary" onclick="resumeSelectedSkipped()" id="resumeSkippedBtn" disabled>
-                            ▶️ Возобновить выбранные
+                            ▶️ <span data-i18n="btn.resume_selected">Resume Selected</span>
                         </button>
                     </div>
                 </div>
@@ -1105,30 +1157,30 @@
                     <div class="status-header">
                         <div class="status-icon queued" id="statusIcon">⚪</div>
                         <div class="status-content">
-                            <div class="status-title">Текущий статус</div>
-                            <div class="status-text" id="statusText">Нет активных задач</div>
+                            <div class="status-title" data-i18n="status.title">Current Status</div>
+                            <div class="status-text" id="statusText" data-i18n="status.idle">No active tasks</div>
                         </div>
                     </div>
                     <div id="progressContainer" class="progress-container" style="display: none;">
                         <div class="progress-bar">
                             <div id="progressFill" class="progress-fill" style="width: 0%;"></div>
                         </div>
-                        <div id="progressText" class="progress-text">Подготовка...</div>
+                        <div id="progressText" class="progress-text" data-i18n="status.preparing">Preparing...</div>
                         <div id="progressDetails" class="progress-details"></div>
                         <div id="skipSection" class="skip-section" style="display: none;">
                             <button id="skipButton" class="skip-button" onclick="skipCurrentRoom()">
-                                ⏭️ Пропустить эту комнату
+                                ⏭️ <span data-i18n="btn.skip_room">Skip This Room</span>
                             </button>
-                            <div class="skip-description">
-                                Комната будет пропущена, но её можно будет докачать инкрементно позже
+                            <div class="skip-description" data-i18n="skipped.later">
+                                Room will be skipped, but can be resumed via incremental export later
                             </div>
                         </div>
                     </div>
-                    
+
                     <div id="jobsLog" class="jobs-container"></div>
                     <div id="skippedRoomsSection" class="skipped-rooms" style="display: none;">
-                        <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase; font-weight: 600;">
-                            Пропущенные комнаты:
+                        <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; text-transform: uppercase; font-weight: 600;" data-i18n="skipped.label">
+                            Skipped rooms:
                         </div>
                         <div id="skippedRoomsList"></div>
                     </div>
@@ -1141,14 +1193,68 @@
         </div>
 
     <script>
+        // ── i18n engine ──────────────────────────────────────────────
+        const I18N = { strings: {}, lang: 'en' };
+
+        async function initI18n() {
+            const saved = localStorage.getItem('rc-export-lang');
+            I18N.lang = saved || 'ru';
+            await loadLang(I18N.lang);
+        }
+
+        async function loadLang(lang) {
+            try {
+                const resp = await fetch(`/i18n/${lang}.json`);
+                if (resp.ok) I18N.strings = await resp.json();
+            } catch (e) {
+                console.warn('i18n load failed:', e);
+            }
+        }
+
+        function t(key, params) {
+            let s = I18N.strings[key] || key;
+            if (params) {
+                Object.keys(params).forEach(k => {
+                    s = s.replace(new RegExp('\\{' + k + '\\}', 'g'), params[k]);
+                });
+            }
+            return s;
+        }
+
+        function applyI18n() {
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                el.textContent = t(el.dataset.i18n);
+            });
+            document.querySelectorAll('[data-i18n-html]').forEach(el => {
+                el.innerHTML = t(el.dataset.i18nHtml);
+            });
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                el.placeholder = t(el.dataset.i18nPlaceholder);
+            });
+            document.documentElement.lang = I18N.lang;
+            document.getElementById('langEn').classList.toggle('active', I18N.lang === 'en');
+            document.getElementById('langRu').classList.toggle('active', I18N.lang === 'ru');
+        }
+
+        async function setLang(lang) {
+            I18N.lang = lang;
+            localStorage.setItem('rc-export-lang', lang);
+            await loadLang(lang);
+            applyI18n();
+            if (state.rooms.length > 0) renderRooms();
+            if (state.skippedRooms.length > 0) renderSkippedRooms();
+        }
+
+        // ── App state ────────────────────────────────────────────────
         const state = {
             rooms: [],
             selected: new Set(),
             currentJob: null,
             pollTimer: null,
+            ws: null,
             skippedRooms: [],
             selectedSkipped: new Set(),
-            collapsedSections: new Set(['personal', 'public', 'private', 'alerts']) // По умолчанию все группы свернуты
+            collapsedSections: new Set(['personal', 'public', 'private', 'alerts'])
         };
 
         function getCredentials() {
@@ -1161,49 +1267,40 @@
 
         function validateCredentials(creds) {
             const errors = [];
-
             if (!creds.base_url) {
-                errors.push('Укажите адрес Rocket.Chat');
+                errors.push(t('validation.no_url'));
             } else if (!creds.base_url.match(/^https?:\/\//)) {
                 creds.base_url = 'https://' + creds.base_url;
             }
-
             if (!creds.user_id) {
-                errors.push('Укажите User ID');
+                errors.push(t('validation.no_user_id'));
             } else if (creds.user_id.length < 10) {
-                errors.push('User ID должен содержать минимум 10 символов');
+                errors.push(t('validation.short_user_id'));
             }
-
             if (!creds.auth_token) {
-                errors.push('Укажите Auth Token');
+                errors.push(t('validation.no_auth_token'));
             } else if (creds.auth_token.length < 20) {
-                errors.push('Auth Token должен содержать минимум 20 символов');
+                errors.push(t('validation.short_auth_token'));
             }
-
             return errors;
         }
 
         function showValidationErrors(errors) {
-            // Убираем предыдущие ошибки
             document.querySelectorAll('.error-message').forEach(el => el.remove());
-
+            const urlErrors = [t('validation.no_url')];
+            const uidErrors = [t('validation.no_user_id'), t('validation.short_user_id')];
+            const tokenErrors = [t('validation.no_auth_token'), t('validation.short_auth_token')];
             errors.forEach(error => {
                 const errorDiv = document.createElement('div');
                 errorDiv.className = 'error-message';
                 errorDiv.textContent = '⚠ ' + error;
-                errorDiv.style.cssText = `
-                    color: #ef4444;
-                    font-size: 13px;
-                    margin-top: 4px;
-                    animation: fadeInUp 0.3s ease;
-                `;
+                errorDiv.style.cssText = 'color:#ef4444;font-size:13px;margin-top:4px;animation:fadeInUp .3s ease;';
 
-                // Находим соответствующее поле и добавляем ошибку
-                if (error.includes('адрес')) {
+                if (urlErrors.includes(error)) {
                     document.getElementById('baseUrl').parentNode.appendChild(errorDiv);
-                } else if (error.includes('User ID')) {
+                } else if (uidErrors.includes(error)) {
                     document.getElementById('userId').parentNode.appendChild(errorDiv);
-                } else if (error.includes('Auth Token')) {
+                } else if (tokenErrors.includes(error)) {
                     document.getElementById('authToken').parentNode.appendChild(errorDiv);
                 }
             });
@@ -1212,17 +1309,15 @@
         async function loadRooms() {
             clearStatus();
             const creds = getCredentials();
-
-            // Валидация
             const validationErrors = validateCredentials(creds);
             if (validationErrors.length > 0) {
                 showValidationErrors(validationErrors);
-                showStatus('Проверьте введенные данные', 'failed');
+                showStatus(t('status.check_data'), 'failed');
                 return;
             }
 
             setButtonsDisabled(true);
-            showStatus('Подключение к Rocket.Chat...', 'running');
+            showStatus(t('status.connecting'), 'running');
 
             try {
                 const response = await fetch('/api/rooms', {
@@ -1230,23 +1325,17 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(creds)
                 });
-
                 if (!response.ok) {
                     const errorData = await response.json().catch(() => ({}));
-                    throw new Error(errorData.detail || `Ошибка сервера: ${response.status}`);
+                    throw new Error(errorData.detail || t('status.server_error', { code: response.status }));
                 }
-
                 const data = await response.json();
                 state.rooms = data.rooms;
                 state.selected = new Set();
-                state.currentJob = null;  // Сбрасываем текущую задачу
+                state.currentJob = null;
                 renderRooms();
-                showStatus(`Найдено ${data.count} комнат`, 'success');
-
-                // Переключаем кнопки после успешного сканирования
+                showStatus(t('rooms.found', { count: data.count }), 'success');
                 switchToExportMode();
-
-                // Очищаем ошибки валидации при успехе
                 document.querySelectorAll('.error-message').forEach(el => el.remove());
             } catch (err) {
                 showStatus(err.message, 'failed');
@@ -1262,85 +1351,53 @@
             const count = document.getElementById('roomsCount');
             const filterInput = document.getElementById('roomFilter');
 
-            if (state.rooms.length === 0) {
-                container.style.display = 'none';
-                return;
-            }
+            if (state.rooms.length === 0) { container.style.display = 'none'; return; }
             container.style.display = 'block';
 
-            // Фильтрация комнат
             const filterText = (filterInput.value || '').toLowerCase().trim();
-            const filteredRooms = filterText ?
-                state.rooms.filter(room =>
-                    room.name.toLowerCase().includes(filterText) ||
-                    (room.type || '').toLowerCase().includes(filterText)
-                ) : state.rooms;
+            const filteredRooms = filterText
+                ? state.rooms.filter(room => room.name.toLowerCase().includes(filterText) || (room.type || '').toLowerCase().includes(filterText))
+                : state.rooms;
 
-            count.textContent = filterText ?
-                `Найдено ${filteredRooms.length} из ${state.rooms.length} комнат` :
-                `Найдено ${state.rooms.length} комнат`;
+            count.textContent = filterText
+                ? t('rooms.found_filtered', { filtered: filteredRooms.length, total: state.rooms.length })
+                : t('rooms.found', { count: state.rooms.length });
 
             list.innerHTML = '';
 
-            // Группируем комнаты по секциям
-            const sections = {
-                'personal': { title: 'Личные сообщения', rooms: [] },
-                'public': { title: 'Публичные каналы', rooms: [] },
-                'private': { title: 'Приватные группы', rooms: [] },
-                'other': { title: 'Другие комнаты', rooms: [] },
-                'alerts': { title: '⚠️ Alerts (не рекомендуется экспортировать)', rooms: [] }
+            const sectionDefs = {
+                'personal': 'sections.personal',
+                'public':   'sections.public',
+                'private':  'sections.private',
+                'other':    'sections.other',
+                'alerts':   'sections.alerts'
             };
+            const sections = {};
+            Object.keys(sectionDefs).forEach(k => { sections[k] = { title: t(sectionDefs[k]), rooms: [] }; });
 
             filteredRooms.forEach(room => {
-                if (room.has_alert) {
-                    sections.alerts.rooms.push(room);
-                } else if (room.raw_type === 'd') {
-                    sections.personal.rooms.push(room);
-                } else if (room.raw_type === 'c') {
-                    sections.public.rooms.push(room);
-                } else if (room.raw_type === 'p') {
-                    sections.private.rooms.push(room);
-                } else {
-                    sections.other.rooms.push(room);
-                }
+                if (room.has_alert) sections.alerts.rooms.push(room);
+                else if (room.raw_type === 'd') sections.personal.rooms.push(room);
+                else if (room.raw_type === 'c') sections.public.rooms.push(room);
+                else if (room.raw_type === 'p') sections.private.rooms.push(room);
+                else sections.other.rooms.push(room);
             });
 
-            // Рендерим секции
             Object.keys(sections).forEach(sectionKey => {
                 const section = sections[sectionKey];
-                // Пропускаем пустые секции, кроме alerts (alerts скрываем всегда если пустые)
                 if (section.rooms.length === 0) return;
 
                 const isCollapsed = state.collapsedSections.has(sectionKey);
-
-                // Заголовок секции с чекбоксом и кнопкой сворачивания
                 const sectionHeader = document.createElement('div');
                 sectionHeader.className = 'room-section-header';
-                sectionHeader.style.cssText = `
-                    font-size: 16px;
-                    font-weight: 600;
-                    color: var(--text-primary);
-                    margin: 20px 0 12px 0;
-                    padding: 8px 20px;
-                    background: var(--bg-tertiary);
-                    border-radius: 8px;
-                    border-left: 4px solid ${sectionKey === 'alerts' ? '#f59e0b' : 'var(--primary-gradient)'};
-                    cursor: pointer;
-                    display: flex;
-                    align-items: center;
-                    gap: 12px;
-                `;
+                sectionHeader.style.cssText = `font-size:16px;font-weight:600;color:var(--text-primary);margin:20px 0 12px 0;padding:8px 20px;background:var(--bg-tertiary);border-radius:8px;border-left:4px solid ${sectionKey === 'alerts' ? '#f59e0b' : 'var(--primary-gradient)'};cursor:pointer;display:flex;align-items:center;gap:12px;`;
 
-                // Вычисляем, все ли комнаты секции выбраны
                 const allSelected = section.rooms.every(room => state.selected.has(room.id));
                 const someSelected = section.rooms.some(room => state.selected.has(room.id));
-
-                // Чекбокс показываем только для не-alerts групп
                 const showCheckbox = sectionKey !== 'alerts';
 
-                // Специальный заголовок для alerts группы
                 const displayTitle = sectionKey === 'alerts'
-                    ? `⚠️ Alerts<br><small>не рекомендуется экспортировать</small>`
+                    ? `⚠️ ${t('sections.alerts')}<br><small>${t('sections.alerts_warning')}</small>`
                     : `${section.title} (${section.rooms.length})`;
 
                 sectionHeader.innerHTML = `
@@ -1348,46 +1405,34 @@
                     <span class="section-title">${displayTitle}</span>
                     <span class="section-toggle">${isCollapsed ? '▶️' : '🔽'}</span>
                 `;
-
-                // Добавляем обработчик клика для сворачивания/разворачивания
-                sectionHeader.addEventListener('click', (e) => {
-                    // Не сворачивать если кликнули на чекбокс
-                    if (e.target.type === 'checkbox') return;
-                    toggleSectionCollapse(sectionKey);
-                });
-
+                sectionHeader.addEventListener('click', (e) => { if (e.target.type === 'checkbox') return; toggleSectionCollapse(sectionKey); });
                 list.appendChild(sectionHeader);
 
-                // Контейнер для комнат секции
                 const sectionContainer = document.createElement('div');
                 sectionContainer.className = 'room-section-container';
                 sectionContainer.id = `section-${sectionKey}`;
-                sectionContainer.style.cssText = `
-                    display: ${isCollapsed ? 'none' : 'block'};
-                    margin-left: 20px;
-                `;
+                sectionContainer.style.cssText = `display:${isCollapsed ? 'none' : 'block'};margin-left:20px;`;
 
-                // Комнаты секции
                 section.rooms.forEach((room, index) => {
                     const item = document.createElement('label');
                     item.className = `room-item ${sectionKey === 'alerts' ? 'alert-room' : ''}`;
                     item.style.animationDelay = `${index * 50}ms`;
-
-                    const isDisabled = false;
-                    const checkboxDisabled = isDisabled ? 'disabled' : '';
+                    const statsItems = [];
+                    if (room.msgs > 0) statsItems.push(t('room.msgs', { count: room.msgs }));
+                    if (room.usersCount > 0) statsItems.push(t('room.users', { count: room.usersCount }));
+                    if (room.unread > 0) statsItems.push(t('room.unread', { count: room.unread }));
 
                     item.innerHTML = `
-                        <input type="checkbox" class="room-checkbox" ${state.selected.has(room.id) ? 'checked' : ''} ${checkboxDisabled} onchange="toggleRoom('${room.id}')">
+                        <input type="checkbox" class="room-checkbox" ${state.selected.has(room.id) ? 'checked' : ''} onchange="toggleRoom('${room.id}')">
                         <div class="room-meta">
                             <div class="room-name">${escapeHtml(room.name)}</div>
-                            <div class="room-type">${escapeHtml(room.type || 'Комната')}</div>
-                            ${room.unread > 0 ? `<div class="room-stats">Непрочитано: ${room.unread}</div>` : ''}
-                            ${sectionKey === 'alerts' ? '<div class="room-alert-warning" style="color: #f59e0b; font-size: 12px; margin-top: 4px;">⚠️ Не рекомендуется экспортировать</div>' : ''}
+                            <div class="room-type">${escapeHtml(room.type || t('room.fallback_type'))}</div>
+                            ${statsItems.length > 0 ? `<div class="room-stats">${statsItems.join(' · ')}</div>` : ''}
+                            ${sectionKey === 'alerts' ? `<div class="room-alert-warning" style="color:#f59e0b;font-size:12px;margin-top:4px;">⚠️ ${t('room.not_recommended')}</div>` : ''}
                         </div>
                     `;
                     sectionContainer.appendChild(item);
                 });
-
                 list.appendChild(sectionContainer);
             });
         }
@@ -1399,58 +1444,33 @@
         }
 
         function toggleRoom(id) {
-            // Проверяем, является ли комната alert
             const room = state.rooms.find(r => r.id === id);
-            if (room && room.has_alert) {
-                // Для alerts требуем подтверждение
-                if (!state.selected.has(id)) {
-                    const confirmed = confirm(`⚠️ Комната "${room.name}" содержит "alert" в названии.
-
-Это может быть автоматическая рассылка уведомлений.
-Экспорт таких комнат не рекомендуется.
-
-Вы уверены, что хотите выбрать эту комнату?`);
-                    if (!confirmed) return;
-                }
+            if (room && room.has_alert && !state.selected.has(id)) {
+                if (!confirm(t('confirm.alert_room', { name: room.name }))) return;
             }
-
-            if (state.selected.has(id)) {
-                state.selected.delete(id);
-            } else {
-                state.selected.add(id);
-            }
+            if (state.selected.has(id)) state.selected.delete(id);
+            else state.selected.add(id);
         }
 
         function toggleSelectAll() {
-            // Не выбираем комнаты с alerts
             const selectableRooms = state.rooms.filter(room => !room.has_alert);
             const selectedSelectable = selectableRooms.filter(room => state.selected.has(room.id));
-
             if (selectedSelectable.length === selectableRooms.length) {
-                // Снимаем все выделения
                 state.selected.clear();
             } else {
-                // Выбираем все, кроме alerts
                 selectableRooms.forEach(room => state.selected.add(room.id));
             }
             renderRooms();
         }
 
-
         function toggleSection(sectionKey) {
-            // Для alerts группы чекбокс не показывается, так что функция не должна работать
             if (sectionKey === 'alerts') return;
-
-            // Находим все видимые комнаты данной секции в DOM
             const sectionContainer = document.getElementById(`section-${sectionKey}`);
             if (!sectionContainer) return;
-
             const roomItems = sectionContainer.querySelectorAll('.room-item');
             if (roomItems.length === 0) return;
 
-            // Собираем ID видимых комнат данной секции
             const visibleRoomIds = Array.from(roomItems).map(item => {
-                // Находим чекбокс и получаем ID комнаты из его onchange
                 const checkbox = item.querySelector('.room-checkbox');
                 if (checkbox && checkbox.getAttribute('onchange')) {
                     const match = checkbox.getAttribute('onchange').match(/toggleRoom\('([^']+)'\)/);
@@ -1460,67 +1480,56 @@
             }).filter(id => id !== null);
 
             if (visibleRoomIds.length === 0) return;
-
-            // Проверяем, все ли видимые комнаты секции выбраны
             const allSelected = visibleRoomIds.every(roomId => state.selected.has(roomId));
-
-            // Если все выбраны - снимаем выбор со всех видимых, иначе - выбираем все видимые
             visibleRoomIds.forEach(roomId => {
-                if (allSelected) {
-                    state.selected.delete(roomId);
-                } else {
-                    state.selected.add(roomId);
-                }
+                if (allSelected) state.selected.delete(roomId);
+                else state.selected.add(roomId);
             });
-
             renderRooms();
         }
 
         function toggleSectionCollapse(sectionKey) {
-            if (state.collapsedSections.has(sectionKey)) {
-                state.collapsedSections.delete(sectionKey);
-            } else {
-                state.collapsedSections.add(sectionKey);
-            }
+            if (state.collapsedSections.has(sectionKey)) state.collapsedSections.delete(sectionKey);
+            else state.collapsedSections.add(sectionKey);
             renderRooms();
         }
 
         async function startExport() {
             if (state.selected.size === 0) {
-                showStatus('Выберите хотя бы одну комнату', 'failed');
+                showStatus(t('validation.select_rooms'), 'failed');
                 return;
             }
-
             const creds = getCredentials();
             const validationErrors = validateCredentials(creds);
             if (validationErrors.length > 0) {
                 showValidationErrors(validationErrors);
-                showStatus('Проверьте введенные данные', 'failed');
+                showStatus(t('status.check_data'), 'failed');
                 return;
             }
 
             setButtonsDisabled(true);
-            showStatus('Запуск экспорта...', 'running');
+            showStatus(t('status.starting'), 'running');
 
             try {
                 const response = await fetch('/api/export', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ...creds, room_ids: Array.from(state.selected) })
+                    body: JSON.stringify({
+                        ...creds,
+                        room_ids: Array.from(state.selected),
+                        date_from: document.getElementById('dateFrom').value || null,
+                        date_to: document.getElementById('dateTo').value || null
+                    })
                 });
-
                 if (!response.ok) {
                     const errorData = await response.json().catch(() => ({}));
-                    throw new Error(errorData.detail || `Ошибка сервера: ${response.status}`);
+                    throw new Error(errorData.detail || t('status.server_error', { code: response.status }));
                 }
-
                 const data = await response.json();
                 state.currentJob = data.job_id;
-                showStatus(`Экспорт ${state.selected.size} комнат запущен`, 'running');
-
-                // Очищаем ошибки валидации при успехе
+                showStatus(t('status.export_started', { count: state.selected.size }), 'running');
                 document.querySelectorAll('.error-message').forEach(el => el.remove());
-                pollJobStatus();
+                connectJobWebSocket(data.job_id);
             } catch (err) {
                 showStatus(err.message, 'failed');
                 showValidationErrors([err.message]);
@@ -1528,65 +1537,91 @@
             }
         }
 
+        function handleJobUpdate(job) {
+            updateJobLog(job);
+
+            const skipButton = document.getElementById('skipButton');
+            if (skipButton) {
+                if (job.can_skip && job.status === 'running') {
+                    skipButton.style.display = 'inline-flex';
+                    skipButton.disabled = false;
+                } else {
+                    skipButton.style.display = 'none';
+                    skipButton.disabled = true;
+                }
+            }
+
+            if (job.status === 'completed') {
+                showStatus(t('status.export_completed'), 'success');
+                if (skipButton) skipButton.style.display = 'none';
+                const link = document.createElement('a');
+                link.href = '/api/downloads/exports';
+                link.textContent = t('btn.download_archive');
+                link.className = 'download-link';
+                link.target = '_blank';
+                const log = document.getElementById('jobsLog');
+                const wrapper = document.createElement('div');
+                wrapper.style.marginTop = '12px';
+                wrapper.appendChild(link);
+                log.appendChild(wrapper);
+                state.currentJob = null;
+                setButtonsDisabled(false);
+                return true; // done
+            } else if (job.status === 'failed' || job.status === 'cancelled') {
+                showStatus(job.message || t('status.export_error'), 'failed');
+                if (skipButton) skipButton.style.display = 'none';
+                state.currentJob = null;
+                setButtonsDisabled(false);
+                return true; // done
+            } else {
+                const statusMessage = job.message || t('status.preparing');
+                showStatus(statusMessage, 'running');
+                return false; // still running
+            }
+        }
+
+        function connectJobWebSocket(jobId) {
+            const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const ws = new WebSocket(`${protocol}//${location.host}/ws/jobs/${jobId}`);
+            state.ws = ws;
+
+            ws.onmessage = (event) => {
+                try {
+                    const job = JSON.parse(event.data);
+                    if (job.error) {
+                        showStatus(job.error, 'failed');
+                        state.currentJob = null;
+                        setButtonsDisabled(false);
+                        return;
+                    }
+                    const done = handleJobUpdate(job);
+                    if (done) ws.close();
+                } catch (e) {
+                    console.error('WS parse error', e);
+                }
+            };
+
+            ws.onerror = () => {
+                console.warn('WebSocket error, falling back to polling');
+                ws.close();
+                pollJobStatus();
+            };
+
+            ws.onclose = () => {
+                state.ws = null;
+            };
+        }
+
         async function pollJobStatus() {
             if (!state.currentJob) return;
 
-            // Проверяем, активна ли вкладка
-            if (document.hidden) {
-                // Вкладка неактивна, планируем проверку позже
-                console.log('Вкладка скрыта, проверка статуса экспорта отложена на 5 секунд');
-                state.pollTimer = setTimeout(pollJobStatus, 5000); // Проверяем реже когда вкладка скрыта
-                return;
-            }
-
             try {
                 const response = await fetch(`/api/jobs/${state.currentJob}`);
-                if (!response.ok) throw new Error('Задача не найдена');
+                if (!response.ok) throw new Error(t('status.job_not_found'));
                 const job = await response.json();
-                updateJobLog(job);
-
-                // Показываем/скрываем кнопку пропуска
-                const skipButton = document.getElementById('skipButton');
-                if (skipButton) {
-                    if (job.can_skip && job.status === 'running') {
-                        skipButton.style.display = 'inline-flex';
-                        skipButton.disabled = false;
-                    } else {
-                        skipButton.style.display = 'none';
-                        skipButton.disabled = true;
-                    }
-                }
-
-                if (job.status === 'completed') {
-                    showStatus('Экспорт завершён', 'success');
-                    if (skipButton) skipButton.style.display = 'none';
-
-                    // Всегда показываем кнопку скачивания общего архива
-                    const link = document.createElement('a');
-                    link.href = '/api/downloads/exports';
-                    link.textContent = 'Cкачать архив';
-                    link.className = 'download-link';
-                    link.target = '_blank';
-                    const log = document.getElementById('jobsLog');
-                    const wrapper = document.createElement('div');
-                    wrapper.style.marginTop = '12px';
-                    wrapper.appendChild(link);
-                    log.appendChild(wrapper);
-
-                    state.currentJob = null;
-                    setButtonsDisabled(false);
-                } else if (job.status === 'failed') {
-                    showStatus(job.message || 'Ошибка экспорта', 'failed');
-                    if (skipButton) skipButton.style.display = 'none';
-                    state.currentJob = null;
-                    setButtonsDisabled(false);
-                } else {
-                    const statusMessage = job.message || 'Выполняется…';
-                    const fullMessage = document.hidden ?
-                        `${statusMessage} (экспорт продолжается в фоне)` :
-                        statusMessage;
-                    showStatus(fullMessage, 'running');
-                    state.pollTimer = setTimeout(pollJobStatus, 2000); // Обновляем чаще для плавной визуализации
+                const done = handleJobUpdate(job);
+                if (!done) {
+                    state.pollTimer = setTimeout(pollJobStatus, 2000);
                 }
             } catch (err) {
                 showStatus(err.message, 'failed');
@@ -1606,41 +1641,29 @@
             const skipSection = document.getElementById('skipSection');
             const skippedRoomsSection = document.getElementById('skippedRoomsSection');
             const skippedRoomsList = document.getElementById('skippedRoomsList');
-            // Обновляем прогресс-бар
+
             if (progressContainer && progressFill && progressText && progressDetails && job.progress && job.status === 'running') {
                 progressContainer.style.display = 'block';
                 progressFill.style.width = `${job.progress.percentage || 0}%`;
-
-                // Показываем название текущей комнаты
                 const currentRoomName = job.current_room ? job.current_room.name : (job.progress ? job.progress.current_room : null);
-                if (currentRoomName) {
-                    progressText.textContent = currentRoomName;
-                } else {
-                    progressText.textContent = 'Подготовка экспорта...';
-                }
-
-                // Показываем детали загрузки (что именно скачивается)
-                progressDetails.textContent = job.progress.status_detail || 'Подготовка...';
+                progressText.textContent = currentRoomName || t('status.preparing_export');
+                progressDetails.textContent = job.progress.status_detail || t('status.preparing');
             } else if (progressContainer) {
                 progressContainer.style.display = 'none';
             }
 
-            // Показываем/скрываем кнопку пропуска
             if (skipSection) {
-                if (job.can_skip && job.status === 'running') {
-                    skipSection.style.display = 'block';
-                } else {
-                    skipSection.style.display = 'none';
-                }
+                skipSection.style.display = (job.can_skip && job.status === 'running') ? 'block' : 'none';
             }
 
-            // Показываем пропущенные комнаты
+            const dateFmtLocale = I18N.lang === 'ru' ? 'ru-RU' : 'en-US';
+
             if (skippedRoomsSection && skippedRoomsList && job.skipped_rooms && job.skipped_rooms.length > 0) {
                 skippedRoomsSection.style.display = 'block';
                 skippedRoomsList.innerHTML = job.skipped_rooms.map(room => `
                     <div class="skipped-room">
                         <div class="skipped-room-name">${escapeHtml(room.name || room)}</div>
-                        <div class="skipped-room-time">${room.skipped_at ? new Date(room.skipped_at).toLocaleString('ru-RU') : 'Пропущена'}</div>
+                        <div class="skipped-room-time">${room.skipped_at ? new Date(room.skipped_at).toLocaleString(dateFmtLocale) : t('skipped.date', { date: '' })}</div>
                     </div>
                 `).join('');
             } else if (skippedRoomsSection) {
@@ -1650,50 +1673,33 @@
             if (!job.rooms || job.rooms.length === 0) {
                 log.innerHTML = '';
                 if (job.skipped_rooms && job.skipped_rooms.length > 0) {
-                    log.innerHTML = '<div style="color: #f59e0b; font-size: 14px; margin-bottom: 12px;">' +
-                        '⏭️ Пропущенные комнаты: ' + job.skipped_rooms.map(r => r.name || r).join(', ') +
-                        '<br><small>Их можно докачать позже с помощью инкрементального экспорта</small></div>';
+                    log.innerHTML = '<div style="color:#f59e0b;font-size:14px;margin-bottom:12px;">' +
+                        '⏭️ ' + t('skipped.label') + ' ' + job.skipped_rooms.map(r => r.name || r).join(', ') +
+                        '<br><small>' + t('skipped.later') + '</small></div>';
                 }
                 downloadSection.style.display = 'none';
                 return;
             }
 
-            let html = '<table class="jobs-table"><thead><tr><th>Комната</th><th>Статистика</th></tr></thead><tbody>';
+            let html = `<table class="jobs-table"><thead><tr><th>${t('table.room')}</th><th>${t('table.stats')}</th></tr></thead><tbody>`;
             job.rooms.forEach(room => {
-                html += `
-                    <tr>
-                        <td><div class="job-room-name">${escapeHtml(room.room)}</div></td>
-                        <td>
-                            <div class="job-stats">
-                                <div class="job-stat">💬 ${room.messages || 0}</div>
-                                <div class="job-stat">📎 ${room.files || 0}</div>
-                            </div>
-                        </td>
-                    </tr>
-                `;
+                html += `<tr><td><div class="job-room-name">${escapeHtml(room.room)}</div></td><td><div class="job-stats"><div class="job-stat">💬 ${room.messages || 0}</div><div class="job-stat">📎 ${room.files || 0}</div></div></td></tr>`;
             });
             html += '</tbody></table>';
             log.innerHTML = html;
 
-            // Показать секцию загрузки если задача завершена
             if (job.status === 'completed' && job.download_path) {
                 downloadContent.innerHTML = `
-                    <div style="text-align: center;">
-                        <p style="margin-bottom: 16px; color: var(--text-secondary);">
-                            Экспорт завершен! Скачайте архив с данными:
-                        </p>
-                        <a href="/api/jobs/${job.id}/download" class="download-link" download>
-                            Скачать архив экспорта
-                        </a>
-                    </div>
-                `;
+                    <div style="text-align:center;">
+                        <p style="margin-bottom:16px;color:var(--text-secondary);">${t('download.completed')}</p>
+                        <a href="/api/jobs/${job.id}/download" class="download-link" download>${t('btn.download_export')}</a>
+                    </div>`;
                 downloadSection.style.display = 'block';
             } else {
                 downloadSection.style.display = 'none';
             }
         }
 
-        // Плавающий статус экспорта
         function updateExportStatus(text, status) {
             let statusEl = document.querySelector('.export-status');
             if (!statusEl && state.currentJob) {
@@ -1701,7 +1707,6 @@
                 statusEl.className = 'export-status';
                 document.body.appendChild(statusEl);
             }
-
             if (statusEl) {
                 if (state.currentJob) {
                     statusEl.className = `export-status ${status}`;
@@ -1716,61 +1721,43 @@
         function showStatus(text, status = 'running') {
             const statusEl = document.getElementById('statusText');
             const statusIcon = document.getElementById('statusIcon');
-
-            if (statusEl) {
-                statusEl.textContent = text;
-                statusEl.className = 'status-text';
-            }
-
+            if (statusEl) { statusEl.textContent = text; statusEl.className = 'status-text'; }
             const statusConfig = {
                 running: { icon: '⏳', class: 'running' },
                 success: { icon: '✅', class: 'success' },
-                failed: { icon: '❌', class: 'failed' },
-                queued: { icon: '⚪', class: 'queued' }
+                failed:  { icon: '❌', class: 'failed' },
+                queued:  { icon: '⚪', class: 'queued' }
             };
-
             const config = statusConfig[status] || statusConfig.queued;
-            if (statusIcon) {
-                statusIcon.textContent = config.icon;
-                statusIcon.className = `status-icon ${config.class}`;
-            }
-
-            // Обновляем плавающий статус экспорта
+            if (statusIcon) { statusIcon.textContent = config.icon; statusIcon.className = `status-icon ${config.class}`; }
             updateExportStatus(text, status);
         }
 
         function clearStatus() {
-            showStatus('Нет активных задач', 'queued');
+            showStatus(t('status.idle'), 'queued');
             const jobsLogEl = document.getElementById('jobsLog');
             if (jobsLogEl) jobsLogEl.innerHTML = '';
-            // Обновляем список пропущенных комнат
             loadSkippedRooms();
         }
 
         async function skipCurrentRoom() {
             if (!state.currentJob) {
-                showStatus('Нет активной задачи для пропуска', 'failed');
+                showStatus(t('status.no_active_task'), 'failed');
                 return;
             }
-
             try {
                 const response = await fetch(`/api/jobs/${state.currentJob}/skip`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' }
                 });
-
                 if (!response.ok) {
                     const error = await response.json().catch(() => ({}));
-                    throw new Error(error.detail || 'Не удалось пропустить комнату');
+                    throw new Error(error.detail || t('status.skip_error'));
                 }
-
                 const result = await response.json();
                 showStatus(result.message, 'running');
-
-                // Скрываем кнопку пропуска
                 const skipSectionEl = document.getElementById('skipSection');
                 if (skipSectionEl) skipSectionEl.style.display = 'none';
-
             } catch (err) {
                 showStatus(err.message, 'failed');
             }
@@ -1780,8 +1767,6 @@
             const loadBtn = document.getElementById('loadRoomsBtn');
             const exportBtn = document.getElementById('exportBtn');
             const refreshBtn = document.getElementById('refreshBtn');
-
-            // Скрываем кнопку сканирования, показываем кнопки экспорта и обновления
             if (loadBtn) loadBtn.style.display = 'none';
             if (exportBtn) exportBtn.style.display = 'inline-flex';
             if (refreshBtn) refreshBtn.style.display = 'inline-flex';
@@ -1791,64 +1776,42 @@
             const loadBtn = document.getElementById('loadRoomsBtn');
             const exportBtn = document.getElementById('exportBtn');
             const refreshBtn = document.getElementById('refreshBtn');
-
-            // Блокируем кнопки во время операций
             if (loadBtn) loadBtn.disabled = disabled;
             if (exportBtn) exportBtn.disabled = disabled || state.rooms.length === 0;
             if (refreshBtn) refreshBtn.disabled = disabled;
-
-            // Добавляем/убираем класс загрузки
-            if (disabled) {
-                if (loadBtn) loadBtn.classList.add('btn-loading');
-                if (exportBtn) exportBtn.classList.add('btn-loading');
-                if (refreshBtn) refreshBtn.classList.add('btn-loading');
-            } else {
-                if (loadBtn) loadBtn.classList.remove('btn-loading');
-                if (exportBtn) exportBtn.classList.remove('btn-loading');
-                if (refreshBtn) refreshBtn.classList.remove('btn-loading');
-            }
-        }
-
-        // Добавляем анимацию появления элементов
-        function animateIn(element) {
-            if (!element) return;
-
-            element.style.opacity = '0';
-            element.style.transform = 'translateY(20px)';
-            element.style.transition = 'all 0.6s ease';
-
-            requestAnimationFrame(() => {
-                element.style.opacity = '1';
-                element.style.transform = 'translateY(0)';
+            [loadBtn, exportBtn, refreshBtn].forEach(btn => {
+                if (btn) btn.classList.toggle('btn-loading', disabled);
             });
         }
 
+        function animateIn(element) {
+            if (!element) return;
+            element.style.opacity = '0';
+            element.style.transform = 'translateY(20px)';
+            element.style.transition = 'all 0.6s ease';
+            requestAnimationFrame(() => { element.style.opacity = '1'; element.style.transform = 'translateY(0)'; });
+        }
 
         async function loadSkippedRooms() {
             try {
                 const response = await fetch('/api/skipped');
-                if (!response.ok) throw new Error('Не удалось загрузить пропущенные комнаты');
-
+                if (!response.ok) throw new Error(t('skipped.load_error'));
                 const data = await response.json();
                 state.skippedRooms = data.skipped_rooms || [];
                 renderSkippedRooms();
-
-                const manager = document.getElementById('skippedRoomsManager');
-                manager.style.display = state.skippedRooms.length > 0 ? 'block' : 'none';
-
+                document.getElementById('skippedRoomsManager').style.display = state.skippedRooms.length > 0 ? 'block' : 'none';
             } catch (err) {
-                console.error('Ошибка загрузки пропущенных комнат:', err);
+                console.error('Skipped rooms load error:', err);
             }
         }
 
         function renderSkippedRooms() {
             const container = document.getElementById('globalSkippedRoomsList');
-
             if (state.skippedRooms.length === 0) {
-                container.innerHTML = '<div style="color: var(--text-secondary); font-style: italic;">Нет пропущенных комнат</div>';
+                container.innerHTML = `<div style="color:var(--text-secondary);font-style:italic;">${t('skipped.none')}</div>`;
                 return;
             }
-
+            const dateFmtLocale = I18N.lang === 'ru' ? 'ru-RU' : 'en-US';
             container.innerHTML = state.skippedRooms.map(room => `
                 <div class="skipped-room-item">
                     <input type="checkbox" class="skipped-room-checkbox"
@@ -1856,36 +1819,28 @@
                            onchange="toggleSkippedRoom('${room.id}')">
                     <div class="skipped-room-info">
                         <div class="skipped-room-title">${escapeHtml(room.name)}</div>
-                        <div class="skipped-room-meta">
-                            Пропущена ${new Date(room.skipped_at).toLocaleString('ru-RU')}
-                        </div>
+                        <div class="skipped-room-meta">${t('skipped.date', { date: new Date(room.skipped_at).toLocaleString(dateFmtLocale) })}</div>
                     </div>
                 </div>
             `).join('');
-
             updateResumeButton();
         }
 
         function toggleSkippedRoom(roomId) {
-            if (state.selectedSkipped.has(roomId)) {
-                state.selectedSkipped.delete(roomId);
-            } else {
-                state.selectedSkipped.add(roomId);
-            }
+            if (state.selectedSkipped.has(roomId)) state.selectedSkipped.delete(roomId);
+            else state.selectedSkipped.add(roomId);
             updateResumeButton();
         }
 
         function updateResumeButton() {
-            const resumeBtn = document.getElementById('resumeSkippedBtn');
-            resumeBtn.disabled = state.selectedSkipped.size === 0;
+            document.getElementById('resumeSkippedBtn').disabled = state.selectedSkipped.size === 0;
         }
 
         async function resumeSelectedSkipped() {
             if (state.selectedSkipped.size === 0) return;
-
             const resumeBtn = document.getElementById('resumeSkippedBtn');
             resumeBtn.disabled = true;
-            resumeBtn.textContent = '⏳ Возобновление...';
+            resumeBtn.innerHTML = '⏳ ' + t('btn.resuming');
 
             try {
                 const response = await fetch('/api/resume-skipped', {
@@ -1898,117 +1853,74 @@
                         room_ids: Array.from(state.selectedSkipped)
                     })
                 });
-
                 if (!response.ok) {
                     const error = await response.json().catch(() => ({}));
                     const detail = error.detail;
-                    const msg = Array.isArray(detail) ? detail.map(d => d.msg || d.message || JSON.stringify(d)).join('; ') : (detail || 'Не удалось возобновить экспорт');
+                    const msg = Array.isArray(detail) ? detail.map(d => d.msg || d.message || JSON.stringify(d)).join('; ') : (detail || t('skipped.resume_error'));
                     throw new Error(msg);
                 }
-
                 const result = await response.json();
-                showStatus(`Возобновлен экспорт: ${result.message}`, 'success');
-
-                // Очищаем выбранные и обновляем список
+                showStatus(t('skipped.resumed', { message: result.message }), 'success');
                 state.selectedSkipped.clear();
                 await loadSkippedRooms();
-
-                // Начинаем отслеживать новую задачу
                 state.currentJob = result.job_id;
                 pollJobStatus();
-
             } catch (err) {
                 showStatus(err.message, 'failed');
             } finally {
                 resumeBtn.disabled = false;
-                resumeBtn.textContent = '▶️ Возобновить выбранные';
+                resumeBtn.innerHTML = '▶️ ' + t('btn.resume_selected');
             }
         }
 
-        // Автозагрузка токенов из файла .tokens
         async function loadTokensFromFile() {
-            // Проверяем, заполнены ли поля уже (server-side rendering)
             const baseUrlField = document.getElementById('baseUrl');
             const userIdField = document.getElementById('userId');
             const authTokenField = document.getElementById('authToken');
-
-            if (baseUrlField.value && userIdField.value && authTokenField.value) {
-                console.log('✅ Токены уже загружены server-side');
-                return;
-            }
-
-            // Fallback: загрузка через API
+            if (baseUrlField.value && userIdField.value && authTokenField.value) return;
             try {
-                console.log('🔄 Загрузка токенов из API...');
-                console.log('🌐 Текущий origin:', window.location.origin);
-
                 const response = await fetch('/api/load-tokens');
-                console.log('📡 Ответ API:', response.status, response.statusText);
-
                 if (response.ok) {
                     const tokens = await response.json();
-                    console.log('📋 Получены токены:', tokens);
-
-                    if (tokens.base_url && !baseUrlField.value) {
-                        baseUrlField.value = tokens.base_url;
-                        console.log('✅ Установлен base_url:', tokens.base_url);
-                    }
-                    if (tokens.user_id && !userIdField.value) {
-                        userIdField.value = tokens.user_id;
-                        console.log('✅ Установлен user_id');
-                    }
-                    if (tokens.auth_token && !authTokenField.value) {
-                        authTokenField.value = tokens.auth_token;
-                        console.log('✅ Установлен auth_token');
-                    }
-                } else {
-                    console.error('❌ Ошибка API:', response.status, response.statusText);
+                    if (tokens.base_url && !baseUrlField.value) baseUrlField.value = tokens.base_url;
+                    if (tokens.user_id && !userIdField.value) userIdField.value = tokens.user_id;
+                    if (tokens.auth_token && !authTokenField.value) authTokenField.value = tokens.auth_token;
                 }
             } catch (err) {
-                console.error('❌ Ошибка загрузки токенов:', err);
+                console.error('Token load error:', err);
             }
         }
 
-        // Инициализация анимаций при загрузке
-        document.addEventListener('DOMContentLoaded', () => {
-            const cards = document.querySelectorAll('.card');
-            cards.forEach((card, index) => {
+        // ── Init ─────────────────────────────────────────────────────
+        document.addEventListener('DOMContentLoaded', async () => {
+            await initI18n();
+            applyI18n();
+
+            document.querySelectorAll('.card').forEach((card, index) => {
                 card.style.opacity = '0';
                 card.style.transform = 'translateY(20px)';
                 setTimeout(() => animateIn(card), index * 150);
             });
 
-            // Обработчик фильтра комнат
-            const roomFilter = document.getElementById('roomFilter');
-            roomFilter.addEventListener('input', () => {
-                renderRooms();
-            });
+            document.getElementById('roomFilter').addEventListener('input', () => renderRooms());
 
-            // Загружаем токены и пропущенные комнаты при старте
             loadTokensFromFile();
             loadSkippedRooms();
 
-            // Обработчики для непрерывной работы экспорта при переключении вкладок
             document.addEventListener('visibilitychange', () => {
-                if (!document.hidden && state.currentJob && !state.pollTimer) {
-                    // Вкладка стала активной и есть активный экспорт - возобновляем polling
-                    console.log('Вкладка стала активной, возобновляем проверку статуса экспорта');
-                    pollJobStatus();
-                } else if (document.hidden && state.currentJob) {
-                    console.log('Вкладка скрыта, экспорт продолжается в фоне');
+                if (!document.hidden && state.currentJob && !state.ws && !state.pollTimer) {
+                    connectJobWebSocket(state.currentJob);
                 }
             });
 
-            // Предупреждение при попытке закрыть вкладку во время экспорта
             window.addEventListener('beforeunload', (e) => {
+                if (state.ws) { try { state.ws.close(); } catch(ignored) {} }
                 if (state.currentJob) {
                     e.preventDefault();
-                    e.returnValue = 'Экспорт ещё не завершён. Вы уверены, что хотите закрыть страницу?';
+                    e.returnValue = t('confirm.close_page');
                     return e.returnValue;
                 }
             });
-
-
         });
     </script>
 </body>

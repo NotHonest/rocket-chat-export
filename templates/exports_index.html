@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -199,8 +199,8 @@
         <div class="export-item" data-home="true">
           <div class="item-icon"><span class="item-icon-symbol" style="font-size:16px;">&#127968;</span></div>
           <div class="item-text">
-            <div class="item-title">Главная</div>
-            <div class="item-subtitle">Глобальный поиск</div>
+            <div class="item-title">Home</div>
+            <div class="item-subtitle">Global Search</div>
           </div>
         </div>
 <!-- SIDEBAR_ITEMS -->
@@ -210,8 +210,8 @@
       <div class="topbar">
         <div class="channel-pill" id="channelIcon">&#127968;</div>
         <div style="flex: 1; min-width: 0;">
-          <div class="channel-name" id="channelName">Главная</div>
-          <div class="channel-meta" id="channelMeta">Глобальный поиск по экспортам</div>
+          <div class="channel-name" id="channelName">Home</div>
+          <div class="channel-meta" id="channelMeta">Global search across exports</div>
         </div>
         <div class="topbar-right">
           <div style="position: relative;">
@@ -229,25 +229,25 @@
         <div id="homeView" class="home-view visible">
           <div class="home-hero">
             <div class="home-title">Rocket.Chat Exports</div>
-            <div class="home-subtitle">Архив экспортированных чатов и каналов. Выберите чат в списке слева или воспользуйтесь глобальным поиском по всем экспортам.</div>
+            <div class="home-subtitle">Archive of exported chats and channels. Select a chat from the sidebar or use global search across all exports.</div>
             <div id="homeStats" class="home-stats"></div>
             <div class="home-search-box">
               <div class="home-search-main">
-                <input type="text" id="homeSearchInput" placeholder="Поиск по всем чатам..." autocomplete="off">
-                <button id="homeSearchBtn">Найти</button>
+                <input type="text" id="homeSearchInput" placeholder="Search all chats..." autocomplete="off">
+                <button id="homeSearchBtn">Search</button>
               </div>
               <div class="home-filters">
                 <div class="home-filter-group">
-                  <label>Автор</label>
-                  <input type="text" id="homeFilterAuthor" placeholder="Имя или ник" autocomplete="off" style="width:200px;">
+                  <label>Author</label>
+                  <input type="text" id="homeFilterAuthor" placeholder="Name or username" autocomplete="off" style="width:200px;">
                   <div class="user-autocomplete" id="userAutocomplete"></div>
                 </div>
                 <div class="home-filter-group">
-                  <label>После</label>
+                  <label>After</label>
                   <input type="date" id="homeFilterAfter">
                 </div>
                 <div class="home-filter-group">
-                  <label>До</label>
+                  <label>Before</label>
                   <input type="date" id="homeFilterBefore">
                 </div>
                 <div class="home-filter-group">
@@ -332,9 +332,9 @@
       var statsEl = document.getElementById('homeStats');
       if (totalChats > 0) {
         statsEl.innerHTML =
-          '<div class="home-stat"><div class="home-stat-value">' + totalChats + '</div><div class="home-stat-label">Экспортированных чатов</div></div>' +
-          '<div class="home-stat"><div class="home-stat-value">' + totalMessages.toLocaleString() + '</div><div class="home-stat-label">Сообщений</div></div>' +
-          '<div class="home-stat"><div class="home-stat-value">' + totalUsers + '</div><div class="home-stat-label">Пользователей</div></div>';
+          '<div class="home-stat"><div class="home-stat-value">' + totalChats + '</div><div class="home-stat-label">Exported Chats</div></div>' +
+          '<div class="home-stat"><div class="home-stat-value">' + totalMessages.toLocaleString() + '</div><div class="home-stat-label">Messages</div></div>' +
+          '<div class="home-stat"><div class="home-stat-value">' + totalUsers + '</div><div class="home-stat-label">Users</div></div>';
       }
     })();
 
@@ -356,7 +356,7 @@
       const parent = document.getElementById('exports');
       const sorted = [...items].sort((a, b) => {
         if (mode === 'alpha') {
-          return (a.dataset.title || '').localeCompare(b.dataset.title || '', 'ru');
+          return (a.dataset.title || '').localeCompare(b.dataset.title || '');
         } else if (mode === 'messages') {
           return (parseInt(b.dataset.messages) || 0) - (parseInt(a.dataset.messages) || 0);
         }
@@ -375,8 +375,8 @@
       viewer.style.display = 'none';
       placeholder.style.display = 'none';
       homeView.classList.add('visible');
-      channelName.textContent = 'Главная';
-      channelMeta.textContent = 'Глобальный поиск по экспортам';
+      channelName.textContent = 'Home';
+      channelMeta.textContent = 'Global search across exports';
       channelIcon.innerHTML = '&#127968;';
       chatSearchInput.style.display = 'none';
       printBtn.style.display = 'none';
@@ -716,10 +716,10 @@
 
       results.sort(function(a, b) { return b.matchCount - a.matchCount; });
 
-      var html = '<div class="home-results-header">Результаты поиска <span class="search-result-count">' + results.length + ' чатов</span></div>';
+      var html = '<div class="home-results-header">Search Results <span class="search-result-count">' + results.length + ' chats</span></div>';
 
       if (!results.length) {
-        html += '<div style="padding: 40px; text-align: center; color: var(--text-secondary);">Ничего не найдено</div>';
+        html += '<div style="padding: 40px; text-align: center; color: var(--text-secondary);">Nothing found</div>';
       } else {
         results.forEach(function(result) {
           var highlighted = highlightText(result.snippet, textQuery);

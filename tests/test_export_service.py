@@ -30,11 +30,11 @@ class TestExportService:
     def test_list_rooms_validation(self, export_service):
         """Test room listing with validation"""
         # Test missing credentials
-        with pytest.raises(ValueError, match="Не указан адрес Rocket.Chat"):
+        with pytest.raises(ValueError, match="Rocket.Chat URL is not specified"):
             export_service.list_rooms({})
 
         # Test invalid URL
-        with pytest.raises(ValueError, match="Не указан User ID"):
+        with pytest.raises(ValueError, match="User ID is not specified"):
             export_service.list_rooms({"base_url": "https://test.com"})
 
     @patch('webapp.export_service.exporter.get_subscriptions')
@@ -51,12 +51,12 @@ class TestExportService:
         assert len(result) == 2
         assert result[0]["id"] == "room1"
         assert result[0]["name"] == "General"
-        assert result[0]["type"] == "Публичный канал"
+        assert result[0]["type"] == "Public Channel"
 
     def test_start_job_validation(self, export_service, mock_credentials):
         """Test job start validation"""
         # Test empty room_ids
-        with pytest.raises(ValueError, match="Не выбрано ни одной комнаты"):
+        with pytest.raises(ValueError, match="No rooms selected for export"):
             export_service.start_job(mock_credentials, [])
 
     @patch('webapp.export_service.exporter.configure_tokens')

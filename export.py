@@ -204,9 +204,13 @@ def fetch_custom_emoji_list() -> List[Dict]:
 
 
 def download_custom_emojis(run_dir: Path) -> Dict[str, str]:
-    """Ensure emoji cache is up to date and return relative paths for current export"""
+    """Ensure emoji cache is up to date and return relative paths for current export.
+    Uses manifest.json for fast dedup instead of filesystem scanning."""
     emoji_dir = EXPORTS_EMOJI_DIR
     emoji_dir.mkdir(parents=True, exist_ok=True)
+
+    manifest_path = emoji_dir / "manifest.json"
+    manifest = _load_manifest(manifest_path)
 
     all_emojis = fetch_custom_emoji_list()
 
@@ -220,7 +224,7 @@ def download_custom_emojis(run_dir: Path) -> Dict[str, str]:
         extension_value = emoji_item.get('extension') or 'png'
         return f"{normalized_name}.{extension_value}"
 
-    # Download only missing emoji (incremental)
+    # Download only missing emoji (manifest-based dedup)
     base = BASE_URL.rstrip('/')
     newly_downloaded = 0
 
@@ -229,10 +233,12 @@ def download_custom_emojis(run_dir: Path) -> Dict[str, str]:
         if not name:
             continue
         filename = emoji_filename(emoji)
-        filepath = emoji_dir / filename
 
-        if filepath.exists():
+        # Check manifest first (fast path)
+        if name in manifest and (emoji_dir / manifest[name]).exists():
             continue
+
+        filepath = emoji_dir / filename
 
         download_urls: List[str] = []
         normalized_name = normalize_shortcode(name) or name
@@ -255,6 +261,7 @@ def download_custom_emojis(run_dir: Path) -> Dict[str, str]:
                 if resp.status_code == 200 and resp.content:
                     with open(filepath, 'wb') as fh:
                         fh.write(resp.content)
+                    manifest[name] = filename
                     downloaded = True
                     newly_downloaded += 1
                     break
@@ -265,14 +272,14 @@ def download_custom_emojis(run_dir: Path) -> Dict[str, str]:
             print(f"  ⚠ Эмодзи {name}: не удалось скачать")
 
     if newly_downloaded:
-        print(f"  ✓ Загружено {newly_downloaded} новых эмодзи (всего: {len(list(emoji_dir.iterdir()))})")
+        _save_manifest(manifest_path, manifest)
+        print(f"  ✓ Downloaded {newly_downloaded} new emoji (total: {len(manifest)})")
     else:
-        print(f"  ℹ Кеш кастомных эмодзи актуален ({len(list(emoji_dir.iterdir()))} файлов)")
+        print(f"  ℹ Emoji cache up to date ({len(manifest)} entries)")
 
     try:
         rel_base = os.path.relpath(emoji_dir, run_dir)
     except ValueError:
-        # Разные диски на Windows (e.g. C: vs D:)
         rel_base = str(emoji_dir)
     emoji_map: Dict[str, str] = {}
 
@@ -504,9 +511,9 @@ def ensure_tokens_loaded():
 
 # Типы комнат
 ROOM_TYPE_NAMES = {
-    'c': 'Публичный канал',
-    'p': 'Приватная группа',
-    'd': 'Личные сообщения'
+    'c': 'Public Channel',
+    'p': 'Private Group',
+    'd': 'Direct Messages'
 }
 
 
@@ -570,6 +577,46 @@ def get_subscriptions() -> List[Dict]:
     except requests.RequestException as e:
         print(f" ✗ Ошибка: {e}")
         return []
+
+
+def get_rooms_stats() -> Dict[str, Dict]:
+    """Fetch message/file counts for all joined rooms in bulk.
+    Returns dict mapping room_id -> {msgs: int, usersCount: int}"""
+    stats = {}
+    endpoints = [
+        ('/api/v1/channels.list.joined', 'channels'),
+        ('/api/v1/groups.list', 'groups'),
+        ('/api/v1/im.list', 'ims'),
+    ]
+    for endpoint, key in endpoints:
+        offset = 0
+        while True:
+            try:
+                response = requests.get(
+                    f"{BASE_URL}{endpoint}",
+                    headers=HEADERS,
+                    params={"count": 100, "offset": offset},
+                    timeout=10
+                )
+                check_rate_limit(response)
+                if response.status_code != 200:
+                    break
+                data = response.json()
+                rooms = data.get(key, [])
+                for room in rooms:
+                    rid = room.get('_id')
+                    if rid:
+                        stats[rid] = {
+                            'msgs': room.get('msgs', 0),
+                            'usersCount': room.get('usersCount', 0),
+                        }
+                if len(rooms) < 100:
+                    break
+                offset += len(rooms)
+                time.sleep(0.1)
+            except requests.RequestException:
+                break
+    return stats
 
 
 def get_existing_exports() -> Dict[str, Dict]:
@@ -796,7 +843,8 @@ def get_room_selection(room_map: Dict[int, Dict], search_entries: List[Dict]) ->
             print(f"  ✗ Ошибка ввода: {e}")
 
 
-def get_incremental_messages(room_id: str, room_type: str, room_name: str, since_timestamp: Optional[str] = None, status_callback=None) -> List[Dict]:
+def get_incremental_messages(room_id: str, room_type: str, room_name: str, since_timestamp: Optional[str] = None, status_callback=None,
+                             oldest: Optional[str] = None, latest_limit: Optional[str] = None) -> List[Dict]:
     """Получить сообщения начиная с указанного времени (инкрементальный экспорт)
 
     Args:
@@ -842,6 +890,12 @@ def get_incremental_messages(room_id: str, room_type: str, room_name: str, since
                     "offset": offset,
                 }
 
+                # Date range filters
+                if oldest:
+                    params["oldest"] = f"{oldest}T00:00:00.000Z"
+                if latest_limit:
+                    params["latest"] = f"{latest_limit}T23:59:59.999Z"
+
                 # Для инкрементального экспорта используем latest вместо offset
                 if latest_param and offset == 0:
                     params = {
@@ -850,6 +904,8 @@ def get_incremental_messages(room_id: str, room_type: str, room_name: str, since
                         "latest": latest_param,
                         "sort": '{"ts": -1}'  # Новые сообщения первыми
                     }
+                    if oldest:
+                        params["oldest"] = f"{oldest}T00:00:00.000Z"
 
                 response = requests.get(
                     f"{BASE_URL}{endpoint}",
@@ -936,13 +992,15 @@ def get_incremental_messages(room_id: str, room_type: str, room_name: str, since
                     return all_messages
 
 
-def get_all_messages(room_id: str, room_type: str, room_name: str, status_callback=None) -> List[Dict]:
+def get_all_messages(room_id: str, room_type: str, room_name: str, status_callback=None,
+                     oldest: Optional[str] = None, latest_limit: Optional[str] = None) -> List[Dict]:
     """Получить ВСЕ сообщения - правильная версия
 
     Использует offset пагинацию вместо временной,
     которая более надежна для получения всех сообщений.
     """
-    return get_incremental_messages(room_id, room_type, room_name, None, status_callback)
+    return get_incremental_messages(room_id, room_type, room_name, None, status_callback,
+                                    oldest=oldest, latest_limit=latest_limit)
 
 
 def get_thread_messages(parent_id: str, room_name: str) -> List[Dict]:
@@ -1195,34 +1253,44 @@ def _download_file_task(idx: int, file_info: Dict, files_dir: Path,
     return idx, False, last_error
 
 
-def _find_cached_avatar(avatars_dir: Path, username: str) -> Optional[Path]:
-    """Найти уже загруженный файл аватара для пользователя"""
-    if not avatars_dir.exists():
-        return None
-    pattern = f"{username}.*"
-    for candidate in sorted(avatars_dir.glob(pattern)):
-        if candidate.is_file() and not candidate.name.startswith('.'):
-            return candidate
-    return None
+def _load_manifest(manifest_path: Path) -> Dict[str, str]:
+    """Load a manifest JSON file mapping names to filenames"""
+    if manifest_path.exists():
+        try:
+            with manifest_path.open("r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
+
+def _save_manifest(manifest_path: Path, manifest: Dict[str, str]):
+    """Save a manifest JSON file"""
+    with manifest_path.open("w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=2)
 
 
 def download_avatars(usernames: Set[str], avatars_dir: Path = EXPORTS_AVATARS_DIR) -> Dict[str, str]:
-    """Скачать аватарки пользователей (с кешированием в exports/avatars)"""
+    """Download user avatars with manifest-based dedup"""
     if not usernames:
         return {}
 
     avatars_dir.mkdir(parents=True, exist_ok=True)
+    manifest_path = avatars_dir / "manifest.json"
+    manifest = _load_manifest(manifest_path)
     avatar_map: Dict[str, str] = {}
+    newly_downloaded = 0
 
     for username in sorted(usernames):
         if not username:
             continue
 
-        cached = _find_cached_avatar(avatars_dir, username)
-        if cached:
-            relative_path = f"avatars/{cached.name}"
-            avatar_map[username] = relative_path
-            continue
+        # Check manifest first (fast path)
+        if username in manifest:
+            cached_file = avatars_dir / manifest[username]
+            if cached_file.exists():
+                avatar_map[username] = f"avatars/{manifest[username]}"
+                continue
 
         url = f"{BASE_URL}/avatar/{username}"
         try:
@@ -1244,32 +1312,39 @@ def download_avatars(usernames: Set[str], avatars_dir: Path = EXPORTS_AVATARS_DI
             with open(file_path, 'wb') as f:
                 f.write(response.content)
 
-            relative_path = f"avatars/{filename}"
-            avatar_map[username] = relative_path
-            print(f"  ✓ Аватар {username} сохранен ({relative_path})")
+            manifest[username] = filename
+            avatar_map[username] = f"avatars/{filename}"
+            newly_downloaded += 1
 
         except requests.exceptions.RequestException as e:
             print(f"  ⚠ Аватар {username}: {str(e)[:60]}")
             continue
 
+    if newly_downloaded:
+        _save_manifest(manifest_path, manifest)
+        print(f"  ✓ Downloaded {newly_downloaded} new avatars (total: {len(manifest)})")
+    else:
+        print(f"  ℹ Avatar cache up to date ({len(manifest)} entries)")
+
     return avatar_map
 
 
-def download_files(files: List[Dict], room_name: str, files_dir: Path):
-    """Загрузить файлы из комнаты в указанную папку"""
+def download_files(files: List[Dict], room_name: str, files_dir: Path, progress_callback=None):
+    """Download files from a room to the specified directory"""
     if not files:
         return
 
     files_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"\n  Загрузка {len(files)} файлов в {files_dir}/\n")
+    print(f"\n  Downloading {len(files)} files to {files_dir}/\n")
 
-    # Фиксируем headers и base_url из текущего потока для передачи в рабочие потоки
     frozen_headers = dict(HEADERS)
     frozen_base_url = str(BASE_URL)
 
     results = []
-    max_workers = min(MAX_DOWNLOAD_WORKERS, len(files))
+    completed_count = 0
+    total = len(files)
+    max_workers = min(MAX_DOWNLOAD_WORKERS, total)
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {
@@ -1279,6 +1354,9 @@ def download_files(files: List[Dict], room_name: str, files_dir: Path):
         }
         for future in as_completed(futures):
             results.append(future.result())
+            completed_count += 1
+            if progress_callback:
+                progress_callback(completed_count, total)
 
     results.sort(key=lambda item: item[0])
 
@@ -1288,7 +1366,7 @@ def download_files(files: List[Dict], room_name: str, files_dir: Path):
     for _, _, line in results:
         print(line)
 
-    print(f"\n  Результат: {downloaded} загружено, {failed} ошибок")
+    print(f"\n  Result: {downloaded} downloaded, {failed} errors")
 
 
 def auto_generate_html(export_data: Dict, html_file: str, attachments_dir: Optional[str], base_dir: Optional[str] = None) -> bool:
@@ -1622,9 +1700,30 @@ def main():
             base_dir=str(run_dir)
         )
         if html_generated:
-            print(f"  ✓ HTML сохранен: {html_path}")
+            print(f"  ✓ HTML saved: {html_path}")
         else:
-            print("  ⚠ Не удалось автоматически создать HTML. Используйте convert.py вручную при необходимости.")
+            print("  ⚠ Failed to generate HTML automatically. Use convert.py manually if needed.")
+
+        # === Generate Markdown ===
+        md_path = run_dir / f"{dir_name}.md"
+        try:
+            import convert as converter
+            converter.create_markdown(export_data, str(md_path),
+                                      files_dir=str(attachments_dir) if files else None)
+            print(f"  ✓ Markdown saved: {md_path}")
+        except Exception as e:
+            print(f"  ⚠ Markdown generation failed: {e}")
+
+        # === Generate PDF (optional) ===
+        pdf_path = run_dir / f"{dir_name}.pdf"
+        try:
+            import convert as converter
+            converter.create_pdf(str(html_path), str(pdf_path))
+            print(f"  ✓ PDF saved: {pdf_path}")
+        except ImportError:
+            print("  ℹ PDF generation skipped (WeasyPrint not installed)")
+        except Exception as e:
+            print(f"  ⚠ PDF generation failed: {e}")
 
         # Финальный отчет
         if was_skipped:

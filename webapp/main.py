@@ -4,31 +4,30 @@ import tempfile
 import zipfile
 from datetime import datetime
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
-from fastapi import FastAPI, HTTPException, Request
+import asyncio
+import json as json_module
+
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, field_validator
 
 from .export_service import export_service
-from .export_service import exporter  # модуль export.py, импортированный в export_service
+from .export_service import exporter
 
-# Настройка логирования
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-
-# Настройки
 BASE_DIR = Path(__file__).resolve().parent
 _TOKENS_FILE = BASE_DIR.parent / '.tokens'
 
 
 def _read_tokens() -> dict:
-    """Прочитать credentials из файла .tokens"""
+    """Read credentials from .tokens file"""
     tokens = {}
     if _TOKENS_FILE.exists():
         try:
@@ -42,7 +41,6 @@ def _read_tokens() -> dict:
     return tokens
 
 
-# FastAPI приложение
 app = FastAPI(title="Rocket.Chat Exporter", version="2.0.0")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 templates.env.autoescape = True
@@ -55,15 +53,28 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Монтируем статические файлы экспорта
-# В Docker: /app/exports, локально: ./exports рядом с проектом
 exports_path = Path("/app/exports") if Path("/app/exports").exists() else BASE_DIR.parent / "exports"
 exports_path.mkdir(parents=True, exist_ok=True)
 app.mount("/exports", StaticFiles(directory=str(exports_path)), name="exports")
 
+# i18n JSON files
+I18N_DIR = BASE_DIR / "i18n"
+
+@app.get("/i18n/{lang}.json")
+async def get_i18n(lang: str):
+    """Serve translation files"""
+    if lang not in ("en", "ru"):
+        raise HTTPException(status_code=404, detail="Language not found")
+    path = I18N_DIR / f"{lang}.json"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Translation file not found")
+    import json
+    with open(path, "r", encoding="utf-8") as f:
+        return JSONResponse(content=json.load(f))
+
 
 def _normalize_url(url: str) -> str:
-    """Добавляет https:// если протокол не указан, убирает trailing slash"""
+    """Add https:// if no protocol specified, remove trailing slash"""
     url = url.strip().rstrip("/")
     if url and not url.startswith(("http://", "https://")):
         url = "https://" + url
@@ -71,7 +82,7 @@ def _normalize_url(url: str) -> str:
 
 
 class Credentials(BaseModel):
-    base_url: str = Field(..., description="URL сервера Rocket.Chat")
+    base_url: str = Field(..., description="Rocket.Chat server URL")
     user_id: str = Field(..., description="User ID Rocket.Chat")
     auth_token: str = Field(..., description="Auth Token Rocket.Chat")
 
@@ -87,6 +98,8 @@ class RoomsRequest(Credentials):
 
 class ExportRequest(Credentials):
     room_ids: List[str]
+    date_from: Optional[str] = Field(None, description="Start date filter (ISO format, e.g. 2024-01-01)")
+    date_to: Optional[str] = Field(None, description="End date filter (ISO format, e.g. 2024-12-31)")
 
 
 class ResumeSkippedRequest(Credentials):
@@ -102,10 +115,10 @@ async def index(request: Request):
 
 @app.get("/api/load-tokens")
 async def load_tokens():
-    """Загрузка токенов из файла .tokens"""
+    """Load tokens from .tokens file"""
     tokens = _read_tokens()
     auth_token = tokens.get('auth_token', '')
-    # Маскируем токен — показываем только первые/последние 4 символа
+    # Mask token — show only first/last 4 chars
     if len(auth_token) > 12:
         masked_token = auth_token[:4] + '*' * (len(auth_token) - 8) + auth_token[-4:]
     else:
@@ -129,13 +142,13 @@ async def api_rooms(payload: RoomsRequest):
         creds['auth_token'] = creds.get('auth_token') or tokens.get('auth_token', '')
 
     if not creds.get('base_url') or not creds.get('user_id') or not creds.get('auth_token'):
-        raise HTTPException(status_code=400, detail="Не указаны учетные данные Rocket.Chat")
+        raise HTTPException(status_code=400, detail="Rocket.Chat credentials not provided")
 
     rooms = export_service.list_rooms(creds)
     if not rooms:
-        raise HTTPException(status_code=404, detail="Комнаты не найдены или доступ запрещён.")
+        raise HTTPException(status_code=404, detail="No rooms found or access denied.")
 
-    # Группируем комнаты по типам
+    # Group rooms by type
     grouped_rooms = {
         'personal': [],
         'public': [],
@@ -148,13 +161,13 @@ async def api_rooms(payload: RoomsRequest):
     for room in rooms:
         room_type = room.get('t', 'unknown')
         if room_type == 'd':
-            display_type = 'Личный чат'
+            display_type = 'Direct Message'
         elif room_type == 'c':
-            display_type = 'Публичный канал'
+            display_type = 'Public Channel'
         elif room_type == 'p':
-            display_type = 'Приватная группа'
+            display_type = 'Private Group'
         else:
-            display_type = f'Тип: {room_type}'
+            display_type = f'Type: {room_type}'
 
         room['type'] = display_type
         room['raw_type'] = room_type
@@ -194,7 +207,12 @@ async def api_rooms(payload: RoomsRequest):
 @app.post("/api/export")
 async def api_export(payload: ExportRequest):
     try:
-        job = export_service.start_job(payload.model_dump(), payload.room_ids)
+        job = export_service.start_job(
+            payload.model_dump(),
+            payload.room_ids,
+            date_from=payload.date_from,
+            date_to=payload.date_to
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"job_id": job["id"], "status": job["status"], "message": job["message"]}
@@ -204,18 +222,18 @@ async def api_export(payload: ExportRequest):
 async def api_job(job_id: str):
     job = export_service.get_job(job_id)
     if not job:
-        raise HTTPException(status_code=404, detail="Задача не найдена.")
+        raise HTTPException(status_code=404, detail="Job not found.")
     return job
 
 
 @app.post("/api/jobs/{job_id}/skip")
 async def skip_current_room(job_id: str):
-    """Пропустить текущую комнату в экспорте"""
+    """Skip the current room in export"""
     try:
         result = export_service.skip_current_room(job_id)
         if not result:
-            raise HTTPException(status_code=404, detail="Задача не найдена или комната не может быть пропущена")
-        return {"message": "Комната пропущена. Переход к следующей..."}
+            raise HTTPException(status_code=404, detail="Job not found or room cannot be skipped")
+        return {"message": "Room skipped. Moving to next..."}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -224,13 +242,13 @@ async def skip_current_room(job_id: str):
 async def api_download(job_id: str):
     job = export_service.get_job(job_id)
     if not job:
-        raise HTTPException(status_code=404, detail="Задача не найдена.")
+        raise HTTPException(status_code=404, detail="Job not found.")
     download_path = job.get("download_path")
     if not download_path:
-        raise HTTPException(status_code=400, detail="Архив ещё не готов.")
+        raise HTTPException(status_code=400, detail="Archive not ready yet.")
     path_obj = Path(download_path)
     if not path_obj.exists():
-        raise HTTPException(status_code=404, detail="Файл не найден.")
+        raise HTTPException(status_code=404, detail="File not found.")
     return FileResponse(
         path_obj,
         filename=path_obj.name,
@@ -240,11 +258,11 @@ async def api_download(job_id: str):
 
 @app.get("/api/downloads/exports")
 async def api_download_exports():
-    """Скачать архив со всеми экспортированными данными"""
+    """Download archive with all exported data"""
     exports_dir = Path("/app/exports") if Path("/app/exports").exists() else BASE_DIR.parent / "exports"
 
     if not exports_dir.exists() or not any(exports_dir.iterdir()):
-        raise HTTPException(status_code=404, detail="Нет экспортированных данных.")
+        raise HTTPException(status_code=404, detail="No exported data found.")
 
     with tempfile.NamedTemporaryFile(suffix='.zip', delete=False) as tmp_file:
         archive_path = tmp_file.name
@@ -267,12 +285,12 @@ async def api_download_exports():
             os.unlink(archive_path)
         except OSError:
             pass
-        raise HTTPException(status_code=500, detail=f"Ошибка создания архива: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Archive creation error: {str(e)}")
 
 
 @app.get("/api/health")
 async def health_check():
-    """Проверка здоровья сервиса"""
+    """Health check"""
     return {
         "status": "healthy",
         "timestamp": datetime.utcnow().isoformat(),
@@ -291,20 +309,20 @@ async def delete_export(dir_name: str):
 
 @app.delete("/api/jobs/{job_id}")
 async def cancel_job(job_id: str):
-    """Отменить задачу экспорта"""
+    """Cancel export job"""
     try:
         success = export_service.cancel_job(job_id)
         if success:
-            return {"message": "Задача отменена"}
+            return {"message": "Job cancelled"}
         else:
-            raise HTTPException(status_code=404, detail="Задача не найдена")
+            raise HTTPException(status_code=404, detail="Job not found")
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.get("/api/skipped")
 async def get_skipped_rooms():
-    """Получить список пропущенных комнат"""
+    """Get list of skipped rooms"""
     try:
         skipped_rooms = exporter.get_skipped_rooms()
         return {"skipped_rooms": skipped_rooms}
@@ -314,13 +332,13 @@ async def get_skipped_rooms():
 
 @app.post("/api/resume-skipped")
 async def resume_skipped_rooms(payload: ResumeSkippedRequest):
-    """Возобновить экспорт пропущенных комнат"""
+    """Resume export of skipped rooms"""
     try:
         skipped_rooms = exporter.get_skipped_rooms()
         selected_skipped = [room for room in skipped_rooms if room["id"] in payload.room_ids]
 
         if not selected_skipped:
-            raise HTTPException(status_code=400, detail="Не найдено пропущенных комнат с указанными ID")
+            raise HTTPException(status_code=400, detail="No skipped rooms found with the specified IDs")
 
         room_credentials = {
             "base_url": payload.base_url,
@@ -336,10 +354,40 @@ async def resume_skipped_rooms(payload: ResumeSkippedRequest):
 
         return {
             "job_id": job["id"],
-            "message": f"Возобновлен экспорт {len(selected_skipped)} пропущенных комнат",
+            "message": f"Resumed export of {len(selected_skipped)} skipped rooms",
             "rooms": [room["name"] for room in selected_skipped]
         }
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.websocket("/ws/jobs/{job_id}")
+async def ws_job_progress(websocket: WebSocket, job_id: str):
+    """WebSocket endpoint for real-time job progress updates"""
+    await websocket.accept()
+    last_updated_at = None
+    try:
+        while True:
+            job = export_service.get_job(job_id)
+            if not job:
+                await websocket.send_json({"error": "Job not found"})
+                break
+
+            # Only send if there's a new update
+            current_updated_at = job.get("updated_at")
+            if current_updated_at != last_updated_at:
+                last_updated_at = current_updated_at
+                # Remove heavy fields to keep WS messages light
+                ws_job = {k: v for k, v in job.items() if k not in ("progress_history",)}
+                await websocket.send_json(ws_job)
+
+            if job.get("status") in ("completed", "failed", "cancelled"):
+                break
+
+            await asyncio.sleep(0.5)
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        pass
